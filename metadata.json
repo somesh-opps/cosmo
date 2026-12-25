@@ -1,7 +1,8 @@
 {
-  "name": "Buboo",
-  "uuid": "buboo@somesh.local",
-  "shell-version": ["51"],
-  "version": 1,
-  "description": "An interactive desktop puppy for GNOME."
+    "name": "Buboo",
+    "uuid": "buboo@somesh.local",
+    "shell-version": ["51"],
+    "version": 2,
+    "version-name": "0.2.0",
+    "description": "An animated desktop puppy for GNOME with breathing, blinking, tail wagging and curious head tilts."
 }

@@ -11,19 +11,23 @@ const BOTTOM = 100;
 
 export default class BubooExtension extends Extension {
     enable() {
-        const bodyFile = this.dir.resolve_relative_path('assets/puppy-body.png');
-        const blinkFile = this.dir.resolve_relative_path('assets/puppy-body-blink.png');
+        const headFile = this.dir.resolve_relative_path('assets/puppy-head.png');
+        const blinkFile = this.dir.resolve_relative_path('assets/puppy-head-blink.png');
+        const torsoFile = this.dir.resolve_relative_path('assets/puppy-torso.png');
         const tailFile = this.dir.resolve_relative_path('assets/puppy-tail.png');
 
-        if (!bodyFile.query_exists(null))
-            throw new Error('Missing puppy body image: ' + bodyFile.get_path());
+        if (!headFile.query_exists(null))
+            throw new Error('Missing puppy head image: ' + headFile.get_path());
         if (!blinkFile.query_exists(null))
-            throw new Error('Missing puppy blink image: ' + blinkFile.get_path());
+            throw new Error('Missing puppy head blink image: ' + blinkFile.get_path());
+        if (!torsoFile.query_exists(null))
+            throw new Error('Missing puppy torso image: ' + torsoFile.get_path());
         if (!tailFile.query_exists(null))
             throw new Error('Missing puppy tail image: ' + tailFile.get_path());
 
-        this.openEyesIcon = new Gio.FileIcon({file: bodyFile});
+        this.openEyesIcon = new Gio.FileIcon({file: headFile});
         this.blinkIcon = new Gio.FileIcon({file: blinkFile});
+        this.torsoIcon = new Gio.FileIcon({file: torsoFile});
         this.tailIcon = new Gio.FileIcon({file: tailFile});
 
         this.pet = new St.Widget({
@@ -43,16 +47,26 @@ export default class BubooExtension extends Extension {
         this.tail.set_size(SIZE, SIZE);
         this.tail.set_pivot_point(0.698, 0.828);
 
-        this.body = new St.Icon({
+        this.torso = new St.Icon({
+            gicon: this.torsoIcon,
+            icon_size: SIZE,
+            reactive: false,
+        });
+        this.torso.set_position(0, 0);
+        this.torso.set_size(SIZE, SIZE);
+
+        this.head = new St.Icon({
             gicon: this.openEyesIcon,
             icon_size: SIZE,
             reactive: false,
         });
-        this.body.set_position(0, 0);
-        this.body.set_size(SIZE, SIZE);
+        this.head.set_position(0, 0);
+        this.head.set_size(SIZE, SIZE);
+        this.head.set_pivot_point(0.42, 0.495);
 
         this.pet.add_child(this.tail);
-        this.pet.add_child(this.body);
+        this.pet.add_child(this.torso);
+        this.pet.add_child(this.head);
 
         const layout = Main.layoutManager;
 
@@ -70,6 +84,7 @@ export default class BubooExtension extends Extension {
         this._startBreathing();
         this._startBlinking();
         this._startTailWagging();
+        this._startHeadTilting();
 
         console.log('Buboo enabled');
     }
@@ -94,19 +109,19 @@ export default class BubooExtension extends Extension {
     }
 
     _blink(doubleBlink = Math.random() < 0.15) {
-        if (!this.body)
+        if (!this.head)
             return;
 
-        this.body.set_gicon(this.blinkIcon);
+        this.head.set_gicon(this.blinkIcon);
         this.blinkCloseTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
             150,
             () => {
                 this.blinkCloseTimerId = 0;
-                if (!this.body)
+                if (!this.head)
                     return GLib.SOURCE_REMOVE;
 
-                this.body.set_gicon(this.openEyesIcon);
+                this.head.set_gicon(this.openEyesIcon);
                 if (doubleBlink) {
                     this.blinkTimerId = GLib.timeout_add(
                         GLib.PRIORITY_DEFAULT,
@@ -175,6 +190,67 @@ export default class BubooExtension extends Extension {
     console.log('Buboo: tail wagging started');
     }
 
+    _startHeadTilting() {
+        if (!St.Settings.get().enable_animations)
+            return;
+
+        this._scheduleHeadTilt();
+    }
+
+    _scheduleHeadTilt(delay = 8000 + Math.floor(Math.random() * 10001)) {
+        this.headTiltTimerId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            delay,
+            () => {
+                this.headTiltTimerId = 0;
+                this._tiltHead();
+                return GLib.SOURCE_REMOVE;
+            }
+        );
+    }
+
+    _tiltHead() {
+        if (!this.head)
+            return;
+
+        const targetAngle = Math.random() < 0.5 ? -6 : 12;
+        const holdDuration = 500 + Math.floor(Math.random() * 501);
+        const tiltDuration = 450;
+        const returnDuration = 650;
+        const duration = tiltDuration + holdDuration + returnDuration;
+
+        this.headTilting = new Clutter.Timeline({
+            actor: this.head,
+            duration,
+            repeat_count: 0,
+        });
+        this.headTilting.connect('new-frame', (timeline) => {
+            const elapsed = timeline.get_elapsed_time();
+            let angle;
+
+            if (elapsed < tiltDuration) {
+                const progress = Math.min(elapsed / tiltDuration, 1);
+                angle = targetAngle * (1 - Math.cos(progress * Math.PI)) / 2;
+            } else if (elapsed < tiltDuration + holdDuration) {
+                angle = targetAngle;
+            } else {
+                const progress = Math.min(
+                    (elapsed - tiltDuration - holdDuration) / returnDuration,
+                    1
+                );
+                angle = targetAngle * (1 + Math.cos(progress * Math.PI)) / 2;
+            }
+
+            this.head.rotation_angle_z = angle;
+        });
+        this.headTilting.connect('completed', () => {
+            this.head.rotation_angle_z = 0;
+            this.headTilting = null;
+            this._scheduleHeadTilt();
+        });
+        this.headTilting.start();
+    }
+
     _startBreathing() {
     this.pet.set_pivot_point(0.5, 1.0);
 
@@ -224,10 +300,13 @@ export default class BubooExtension extends Extension {
         GLib.source_remove(this.blinkCloseTimerId);
     if (this.tailWagTimerId)
         GLib.source_remove(this.tailWagTimerId);
+    if (this.headTiltTimerId)
+        GLib.source_remove(this.headTiltTimerId);
 
     this.blinkTimerId = 0;
     this.blinkCloseTimerId = 0;
     this.tailWagTimerId = 0;
+    this.headTiltTimerId = 0;
 
     if (this.monitorId)
         layout.disconnect(this.monitorId);
@@ -242,13 +321,18 @@ export default class BubooExtension extends Extension {
         this.tailWagging.stop();
         this.tailWagging = null;
     }
+    if (this.headTilting) {
+        this.headTilting.stop();
+        this.headTilting = null;
+    }
 
     if (this.pet) {
         layout.removeChrome(this.pet);
         this.pet.destroy();
         this.pet = null;
         this.tail = null;
-        this.body = null;
+        this.torso = null;
+        this.head = null;
     }
 
     console.log('Buboo disabled');
