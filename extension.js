@@ -1,4 +1,5 @@
 import Gio from 'gi://Gio';
+import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -34,8 +35,38 @@ export default class BubooExtension extends Extension {
         );
 
         this.place();
+        this._startBreathing();
 
         console.log('Buboo enabled');
+    }
+
+    _startBreathing() {
+    this.pet.set_pivot_point(0.5, 1.0);
+
+    if (!St.Settings.get().enable_animations) {
+        console.log('Buboo: animations disabled');
+        return;
+    }
+
+    this.breathing = new Clutter.Timeline({
+        actor: this.pet,
+        duration: 3000,
+        repeat_count: -1,
+    });
+
+    this.breathing.connect('new-frame', (timeline) => {
+        const progress = timeline.get_progress();
+        const breath = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
+
+        this.pet.set_scale(
+            1 + breath * 0.02,
+            1 + breath * 0.08
+        );
+    });
+
+    this.breathing.start();
+
+    console.log('Buboo: breathing started');
     }
 
     place() {
@@ -50,19 +81,24 @@ export default class BubooExtension extends Extension {
     }
 
     disable() {
-        const layout = Main.layoutManager;
+    const layout = Main.layoutManager;
 
-        if (this.monitorId)
-            layout.disconnect(this.monitorId);
+    if (this.monitorId)
+        layout.disconnect(this.monitorId);
 
-        this.monitorId = 0;
+    this.monitorId = 0;
 
-        if (this.pet) {
-            layout.removeChrome(this.pet);
-            this.pet.destroy();
-            this.pet = null;
-        }
+    if (this.breathing) {
+        this.breathing.stop();
+        this.breathing = null;
+    }
 
-        console.log('Buboo disabled');
+    if (this.pet) {
+        layout.removeChrome(this.pet);
+        this.pet.destroy();
+        this.pet = null;
+    }
+
+    console.log('Buboo disabled');
     }
 }
