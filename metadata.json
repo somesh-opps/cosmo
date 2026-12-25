@@ -1,0 +1,7 @@
+{
+  "name": "Buboo",
+  "uuid": "buboo@somesh.local",
+  "shell-version": ["51"],
+  "version": 1,
+  "description": "An interactive desktop puppy for GNOME."
+}
