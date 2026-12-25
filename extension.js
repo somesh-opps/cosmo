@@ -11,23 +11,48 @@ const BOTTOM = 100;
 
 export default class BubooExtension extends Extension {
     enable() {
-        const file = this.dir.resolve_relative_path('assets/puppy.png');
-        const blinkFile = this.dir.resolve_relative_path('assets/puppy-blink.png');
+        const bodyFile = this.dir.resolve_relative_path('assets/puppy-body.png');
+        const blinkFile = this.dir.resolve_relative_path('assets/puppy-body-blink.png');
+        const tailFile = this.dir.resolve_relative_path('assets/puppy-tail.png');
 
-        if (!file.query_exists(null))
-            throw new Error('Missing puppy image: ' + file.get_path());
+        if (!bodyFile.query_exists(null))
+            throw new Error('Missing puppy body image: ' + bodyFile.get_path());
         if (!blinkFile.query_exists(null))
             throw new Error('Missing puppy blink image: ' + blinkFile.get_path());
+        if (!tailFile.query_exists(null))
+            throw new Error('Missing puppy tail image: ' + tailFile.get_path());
 
-        this.openEyesIcon = new Gio.FileIcon({file});
+        this.openEyesIcon = new Gio.FileIcon({file: bodyFile});
         this.blinkIcon = new Gio.FileIcon({file: blinkFile});
+        this.tailIcon = new Gio.FileIcon({file: tailFile});
 
-        this.pet = new St.Icon({
-            gicon: this.openEyesIcon,
-            icon_size: SIZE,
+        this.pet = new St.Widget({
+            layout_manager: new Clutter.FixedLayout(),
+            width: SIZE,
+            height: SIZE,
             reactive: false,
             accessible_name: 'Buboo',
         });
+
+        this.tail = new St.Icon({
+            gicon: this.tailIcon,
+            icon_size: SIZE,
+            reactive: false,
+        });
+        this.tail.set_position(0, 0);
+        this.tail.set_size(SIZE, SIZE);
+        this.tail.set_pivot_point(0.698, 0.828);
+
+        this.body = new St.Icon({
+            gicon: this.openEyesIcon,
+            icon_size: SIZE,
+            reactive: false,
+        });
+        this.body.set_position(0, 0);
+        this.body.set_size(SIZE, SIZE);
+
+        this.pet.add_child(this.tail);
+        this.pet.add_child(this.body);
 
         const layout = Main.layoutManager;
 
@@ -44,6 +69,7 @@ export default class BubooExtension extends Extension {
         this.place();
         this._startBreathing();
         this._startBlinking();
+        this._startTailWagging();
 
         console.log('Buboo enabled');
     }
@@ -68,19 +94,19 @@ export default class BubooExtension extends Extension {
     }
 
     _blink(doubleBlink = Math.random() < 0.15) {
-        if (!this.pet)
+        if (!this.body)
             return;
 
-        this.pet.set_gicon(this.blinkIcon);
+        this.body.set_gicon(this.blinkIcon);
         this.blinkCloseTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
             150,
             () => {
                 this.blinkCloseTimerId = 0;
-                if (!this.pet)
+                if (!this.body)
                     return GLib.SOURCE_REMOVE;
 
-                this.pet.set_gicon(this.openEyesIcon);
+                this.body.set_gicon(this.openEyesIcon);
                 if (doubleBlink) {
                     this.blinkTimerId = GLib.timeout_add(
                         GLib.PRIORITY_DEFAULT,
@@ -98,6 +124,55 @@ export default class BubooExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             }
         );
+    }
+
+    _startTailWagging() {
+        if (!St.Settings.get().enable_animations)
+            return;
+
+        this._scheduleTailWag();
+    }
+
+    _scheduleTailWag(delay = 5000 + Math.floor(Math.random() * 7001)) {
+        this.tailWagTimerId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            delay,
+            () => {
+                this.tailWagTimerId = 0;
+                this._wagTail();
+                return GLib.SOURCE_REMOVE;
+            }
+        );
+    }
+
+    _wagTail() {
+    if (!this.tail)
+        return;
+
+    const wagCount = 3 + Math.floor(Math.random() * 3);
+
+    this.tailWagging = new Clutter.Timeline({
+        actor: this.tail,
+        duration: wagCount * 500,
+        repeat_count: 0,
+    });
+
+    this.tailWagging.connect('new-frame', (timeline) => {
+        const progress = timeline.get_progress();
+        const angle = Math.sin(progress * wagCount * 2 * Math.PI);
+
+        this.tail.rotation_angle_z = angle * 16;
+    });
+
+    this.tailWagging.connect('completed', () => {
+        this.tail.rotation_angle_z = 0;
+        this.tailWagging = null;
+        this._scheduleTailWag();
+    });
+
+    this.tailWagging.start();
+
+    console.log('Buboo: tail wagging started');
     }
 
     _startBreathing() {
@@ -119,8 +194,8 @@ export default class BubooExtension extends Extension {
         const breath = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
 
         this.pet.set_scale(
-            1 + breath * 0.02,
-            1 + breath * 0.08
+            1 + breath * 0.01,
+            1 + breath * 0.03
         );
     });
 
@@ -147,9 +222,12 @@ export default class BubooExtension extends Extension {
         GLib.source_remove(this.blinkTimerId);
     if (this.blinkCloseTimerId)
         GLib.source_remove(this.blinkCloseTimerId);
+    if (this.tailWagTimerId)
+        GLib.source_remove(this.tailWagTimerId);
 
     this.blinkTimerId = 0;
     this.blinkCloseTimerId = 0;
+    this.tailWagTimerId = 0;
 
     if (this.monitorId)
         layout.disconnect(this.monitorId);
@@ -160,11 +238,17 @@ export default class BubooExtension extends Extension {
         this.breathing.stop();
         this.breathing = null;
     }
+    if (this.tailWagging) {
+        this.tailWagging.stop();
+        this.tailWagging = null;
+    }
 
     if (this.pet) {
         layout.removeChrome(this.pet);
         this.pet.destroy();
         this.pet = null;
+        this.tail = null;
+        this.body = null;
     }
 
     console.log('Buboo disabled');
