@@ -5,6 +5,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
+import {Ball} from './src/ball.js';
 import {HeartEffects} from './src/hearts.js';
 import {PettingReaction} from './src/petting.js';
 import {SleepScheduler} from './src/sleep.js';
@@ -12,6 +13,8 @@ import {SleepEffects} from './src/sleep-effects.js';
 import {WalkingAnimation} from './src/walking.js';
 
 const SIZE = 96;
+const BALL_SIZE = 24;
+const BALL_LINGER_DURATION = 3000;
 const RIGHT = 30;
 const BOTTOM = 100;
 const MIN_WALK_DISTANCE = 150;
@@ -27,6 +30,8 @@ export default class BubooExtension extends Extension {
         this.movementFrameId = 0;
         this.movementCompletedId = 0;
         this.idleTimerId = 0;
+        this.ballLingerTimerId = 0;
+        this.ballInUse = false;
         this.sleepPending = false;
         this.pettingActive = false;
         this.wakeInProgress = false;
@@ -149,7 +154,17 @@ export default class BubooExtension extends Extension {
         this.clickId = this.container.connect(
             'button-press-event',
             (_actor, event) => {
-                if (event.get_button() !== Clutter.BUTTON_PRIMARY)
+                const button = event.get_button();
+                if (button === Clutter.BUTTON_SECONDARY) {
+                    if (this.behaviorManager.currentState !== PetState.IDLE ||
+                        this.pettingActive || this.wakeInProgress)
+                        return Clutter.EVENT_PROPAGATE;
+
+                    this._throwBall();
+                    return Clutter.EVENT_STOP;
+                }
+
+                if (button !== Clutter.BUTTON_PRIMARY)
                     return Clutter.EVENT_PROPAGATE;
 
                 if (this.wakeInProgress)
@@ -179,6 +194,11 @@ export default class BubooExtension extends Extension {
             affectsStruts: false,
             trackFullscreen: true,
         });
+        this.ball = new Ball(
+            this.dir,
+            layout,
+            () => this._onBallLanded()
+        );
 
         this.monitorId = layout.connect(
             'monitors-changed',
@@ -245,7 +265,7 @@ export default class BubooExtension extends Extension {
         if (!this.settings.enable_animations)
             return;
 
-        if (this.pettingActive ||
+        if (this.pettingActive || this.ballInUse ||
             this.behaviorManager.currentState === PetState.WALKING) {
             this.sleepPending = true;
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
@@ -256,6 +276,7 @@ export default class BubooExtension extends Extension {
     _startPettingReaction() {
         if (this.behaviorManager.currentState !== PetState.IDLE ||
             this.pettingActive ||
+            this.ballInUse ||
             this.pettingReaction.active ||
             !this.settings.enable_animations)
             return;
@@ -279,7 +300,7 @@ export default class BubooExtension extends Extension {
             !this.settings.enable_animations)
             return;
 
-        if (this.sleepPending) {
+        if (this.sleepPending && !this.ballInUse) {
             this.sleepPending = false;
             this.behaviorManager.setState(PetState.SLEEPING);
             return;
@@ -295,6 +316,7 @@ export default class BubooExtension extends Extension {
     }
 
     _enterSleeping() {
+        this._cancelBallThrow();
         this._stopIdleTimer();
         this._stopWalkingMovement();
         this.walking.stop();
@@ -461,6 +483,7 @@ export default class BubooExtension extends Extension {
         }
 
         this.sleepPending = false;
+        this._cancelBallThrow();
         this.pettingActive = false;
         this.pettingReaction.stop();
         this.wakeInProgress = false;
@@ -581,7 +604,7 @@ export default class BubooExtension extends Extension {
     _scheduleNextWalk() {
         this._stopIdleTimer();
         if (this.behaviorManager.currentState !== PetState.IDLE ||
-            !this.settings.enable_animations)
+            !this.settings.enable_animations || this.ballInUse)
             return;
 
         const duration = MIN_IDLE_DURATION + Math.floor(
@@ -595,6 +618,8 @@ export default class BubooExtension extends Extension {
                 if (this.behaviorManager.currentState !== PetState.IDLE)
                     return GLib.SOURCE_REMOVE;
                 if (this.pettingActive)
+                    return GLib.SOURCE_REMOVE;
+                if (this.ballInUse)
                     return GLib.SOURCE_REMOVE;
 
                 if (!this.settings.enable_animations)
@@ -630,6 +655,7 @@ export default class BubooExtension extends Extension {
     }
 
     _onMonitorsChanged() {
+        this._cancelBallThrow();
         this._stopIdleTimer();
         this._stopWalkingMovement();
         this.place();
@@ -637,8 +663,103 @@ export default class BubooExtension extends Extension {
         if (this.behaviorManager.currentState === PetState.WALKING) {
             this.behaviorManager.setState(PetState.IDLE);
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
+            if (this.sleepPending && !this.pettingActive &&
+                this.settings.enable_animations) {
+                this.sleepPending = false;
+                this.behaviorManager.setState(PetState.SLEEPING);
+            } else {
+                this._scheduleNextWalk();
+            }
+        }
+    }
+
+    _throwBall() {
+        if (this.ballInUse || this.behaviorManager.currentState !== PetState.IDLE ||
+            this.pettingActive || !this.settings.enable_animations)
+            return;
+
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return;
+
+        const minX = monitor.x;
+        const maxX = monitor.x + monitor.width - BALL_SIZE;
+        const puppyX = this.container.get_x();
+        const possibleThrows = [
+            {
+                direction: -1,
+                x: Math.max(minX, Math.min(maxX, puppyX - BALL_SIZE / 2)),
+            },
+            {
+                direction: 1,
+                x: Math.max(
+                    minX,
+                    Math.min(maxX, puppyX + SIZE - BALL_SIZE / 2)
+                ),
+            },
+        ].map(throwInfo => ({
+            ...throwInfo,
+            available: throwInfo.direction < 0
+                ? throwInfo.x - minX
+                : maxX - throwInfo.x,
+        })).filter(throwInfo => throwInfo.available >= 200);
+
+        if (possibleThrows.length === 0)
+            return;
+
+        const choice = possibleThrows[
+            Math.floor(Math.random() * possibleThrows.length)
+        ];
+        const groundY = this.container.get_y() + SIZE - BALL_SIZE;
+        if (!this.ball.throwBall(
+            choice.x,
+            groundY,
+            choice.direction,
+            monitor
+        ))
+            return;
+
+        this.ballInUse = true;
+        this._stopIdleTimer();
+    }
+
+    _onBallLanded() {
+        if (!this.ballInUse || !this.settings.enable_animations)
+            return;
+
+        this.ballLingerTimerId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            BALL_LINGER_DURATION,
+            () => {
+                this.ballLingerTimerId = 0;
+                this._finishBallThrow();
+                return GLib.SOURCE_REMOVE;
+            }
+        );
+    }
+
+    _finishBallThrow() {
+        this._cancelBallThrow();
+
+        if (this.behaviorManager.currentState !== PetState.IDLE ||
+            !this.settings.enable_animations)
+            return;
+
+        if (this.sleepPending && !this.pettingActive) {
+            this.sleepPending = false;
+            this.behaviorManager.setState(PetState.SLEEPING);
+        } else if (!this.pettingActive) {
             this._scheduleNextWalk();
         }
+    }
+
+    _cancelBallThrow() {
+        if (this.ballLingerTimerId)
+            GLib.source_remove(this.ballLingerTimerId);
+        this.ballLingerTimerId = 0;
+        this.ballInUse = false;
+        if (this.ball)
+            this.ball.stop();
     }
 
     _startIdleAnimations() {
@@ -917,6 +1038,7 @@ export default class BubooExtension extends Extension {
         this.sleepPending = false;
         this.wakeInProgress = false;
         this.wakeReactionPending = false;
+        this._cancelBallThrow();
         this._stopTransition();
         if (this.sleepEffects) {
             this.sleepEffects.destroy();
@@ -933,6 +1055,10 @@ export default class BubooExtension extends Extension {
         if (this.pettingReaction) {
             this.pettingReaction.destroy();
             this.pettingReaction = null;
+        }
+        if (this.ball) {
+            this.ball.destroy();
+            this.ball = null;
         }
         this._stopWalkingMovement();
         if (this.walking)
