@@ -7,12 +7,14 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
 import {BallAiming} from './src/aiming.js';
 import {Ball} from './src/ball.js';
+import {CarryingAnimation} from './src/carrying.js';
 import {HeartEffects} from './src/hearts.js';
 import {PettingReaction} from './src/petting.js';
 import {
     PickupAnimation,
     PICKUP_GROUND_X,
     PICKUP_SIZE,
+    restoreBallTransforms,
 } from './src/pickup.js';
 import {SleepScheduler} from './src/sleep.js';
 import {SleepEffects} from './src/sleep-effects.js';
@@ -41,6 +43,8 @@ export default class BubooExtension extends Extension {
         this.chaseDelayTimerId = 0;
         this.ballInUse = false;
         this.pickup = null;
+        this.carrying = null;
+        this.pickupHandoff = null;
         this.chaseDirection = null;
         this.aiming = null;
         this.sleepPending = false;
@@ -183,7 +187,8 @@ export default class BubooExtension extends Extension {
                 if (button !== Clutter.BUTTON_PRIMARY)
                     return Clutter.EVENT_PROPAGATE;
 
-                if (this._isPickupActive())
+                if (this._isPickupActive() || this._isCarryingActive() ||
+                    this.behaviorManager.currentState === PetState.RETURNING)
                     return Clutter.EVENT_STOP;
 
                 if (this.aiming.active)
@@ -227,7 +232,14 @@ export default class BubooExtension extends Extension {
             this.pet,
             this.walking.actor,
             this.ball.actor,
-            () => this._onPickupComplete()
+            savedState => this._onPickupComplete(savedState)
+        );
+        this.carrying = new CarryingAnimation(
+            this.container,
+            this.pet,
+            this.walking,
+            this.ball.actor,
+            () => this._onCarryingComplete()
         );
         this.aiming = new BallAiming(
             this.dir,
@@ -291,6 +303,8 @@ export default class BubooExtension extends Extension {
             this._startChasing();
         } else if (newState === PetState.FETCHING) {
             this._startFetching();
+        } else if (newState === PetState.RETURNING) {
+            this._startReturning();
         } else if (newState === PetState.IDLE) {
             if (!this.settings.enable_animations) {
                 this._enterIdle();
@@ -316,9 +330,10 @@ export default class BubooExtension extends Extension {
             return;
 
         if (this.pettingActive || this.ballInUse || this.aiming.active ||
-            this._isPickupActive() ||
+            this._isPickupActive() || this._isCarryingActive() ||
             this.behaviorManager.currentState === PetState.WALKING ||
-            this.behaviorManager.currentState === PetState.FETCHING) {
+            this.behaviorManager.currentState === PetState.FETCHING ||
+            this.behaviorManager.currentState === PetState.RETURNING) {
             this.sleepPending = true;
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
             this.behaviorManager.setState(PetState.SLEEPING);
@@ -330,6 +345,7 @@ export default class BubooExtension extends Extension {
             this.pettingActive ||
             this.ballInUse ||
             this._isPickupActive() ||
+            this._isCarryingActive() ||
             this.pettingReaction.active ||
             !this.settings.enable_animations)
             return;
@@ -538,7 +554,9 @@ export default class BubooExtension extends Extension {
 
         this.sleepPending = false;
         this.aiming.cancel();
+        this._cancelCarrying();
         this._cancelPickup();
+        this.pickupHandoff = null;
         this._cancelBallThrow();
         this.pettingActive = false;
         this.pettingReaction.stop();
@@ -642,6 +660,8 @@ export default class BubooExtension extends Extension {
     }
 
     _enterIdle() {
+        if (this._isCarryingActive())
+            this._cancelCarrying();
         this._stopTransition();
         this.sleepEffects.stop();
         this._stopSleepingBreathing();
@@ -718,7 +738,9 @@ export default class BubooExtension extends Extension {
 
     _onMonitorsChanged() {
         this.aiming.cancel();
+        this._cancelCarrying();
         this._cancelPickup();
+        this.pickupHandoff = null;
         this._cancelBallThrow();
         this._stopIdleTimer();
         this._stopWalkingMovement();
@@ -726,7 +748,8 @@ export default class BubooExtension extends Extension {
 
         if (this.behaviorManager.currentState === PetState.WALKING ||
             this.behaviorManager.currentState === PetState.CHASING ||
-            this.behaviorManager.currentState === PetState.FETCHING) {
+            this.behaviorManager.currentState === PetState.FETCHING ||
+            this.behaviorManager.currentState === PetState.RETURNING) {
             this.behaviorManager.setState(PetState.IDLE);
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
             if (this.sleepPending && !this.pettingActive &&
@@ -923,8 +946,49 @@ export default class BubooExtension extends Extension {
         return ballCenter < puppyCenter ? -1 : 1;
     }
 
-    _onPickupComplete() {
+    _onPickupComplete(savedBallState) {
         if (this.behaviorManager.currentState !== PetState.FETCHING)
+            return false;
+
+        this.pickupHandoff = savedBallState;
+        this.behaviorManager.setState(PetState.RETURNING);
+        return true;
+    }
+
+    _startReturning() {
+        this._stopIdleTimer();
+        this._stopIdleAnimations();
+        this._stopWalkingMovement();
+        this.walking.stop();
+
+        const saved = this.pickupHandoff;
+        this.pickupHandoff = null;
+
+        if (this.pickup && this.pickup.actor)
+            this.pickup.actor.hide();
+
+        if (!this.settings.enable_animations || !this.ballInUse ||
+            !this.ball || !this.ball.actor.visible || !this.carrying ||
+            this.carrying.active) {
+            if (saved && this.ball && this.ball.actor)
+                restoreBallTransforms(this.ball.actor, saved);
+            this._cancelBallThrow();
+            this.behaviorManager.setState(PetState.IDLE);
+            return;
+        }
+
+        const direction = this._getPickupDirection();
+        this.pet.hide();
+        this.sleepingActor.hide();
+
+        if (!this.carrying.start(direction, saved)) {
+            this._cancelBallThrow();
+            this.behaviorManager.setState(PetState.IDLE);
+        }
+    }
+
+    _onCarryingComplete() {
+        if (this.behaviorManager.currentState !== PetState.RETURNING)
             return;
 
         this._cancelBallThrow();
@@ -935,9 +999,18 @@ export default class BubooExtension extends Extension {
         return !!(this.pickup && this.pickup.active);
     }
 
+    _isCarryingActive() {
+        return !!(this.carrying && this.carrying.active);
+    }
+
     _cancelPickup() {
         if (this.pickup)
             this.pickup.stop();
+    }
+
+    _cancelCarrying() {
+        if (this.carrying)
+            this.carrying.stop();
     }
 
     _cancelBallThrow() {
@@ -953,7 +1026,7 @@ export default class BubooExtension extends Extension {
     }
 
     _startIdleAnimations() {
-        if (this._isPickupActive())
+        if (this._isPickupActive() || this._isCarryingActive())
             return;
 
         this._startBreathing();
@@ -1239,6 +1312,11 @@ export default class BubooExtension extends Extension {
             this.pickup.destroy();
             this.pickup = null;
         }
+        if (this.carrying) {
+            this.carrying.destroy();
+            this.carrying = null;
+        }
+        this.pickupHandoff = null;
         this._cancelBallThrow();
         this._stopTransition();
         if (this.sleepEffects) {

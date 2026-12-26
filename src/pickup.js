@@ -22,7 +22,7 @@ export const PICKUP_BALL_CENTERS = Object.freeze([
 ]);
 
 // Display duration for each pickup frame in milliseconds.
-const FRAME_DURATIONS = [250, 130, 130, 130, 150, 130, 130, 1500];
+const FRAME_DURATIONS = [250, 130, 130, 130, 150, 130, 130, 400];
 const FRAME_STARTS = [];
 let totalDuration = 0;
 for (const duration of FRAME_DURATIONS) {
@@ -33,6 +33,17 @@ const TOTAL_DURATION = totalDuration;
 const COLLECTION_TIME = FRAME_STARTS[5];
 
 const easeInOut = progress => (1 - Math.cos(progress * Math.PI)) / 2;
+
+export function restoreBallTransforms(ballActor, saved) {
+    if (!ballActor || !saved)
+        return;
+
+    ballActor.set_pivot_point(saved.ballPivot[0], saved.ballPivot[1]);
+    ballActor.set_position(saved.ballX, saved.ballY);
+    ballActor.set_scale(saved.ballScaleX, saved.ballScaleY);
+    ballActor.rotation_angle_z = saved.ballRotation;
+    ballActor.set_opacity(saved.ballOpacity);
+}
 
 export class PickupAnimation {
     constructor(
@@ -303,7 +314,6 @@ export class PickupAnimation {
             return false;
 
         this._disconnectTimeline();
-        this._restoreBall();
 
         if (this.actor) {
             this.actor.scale_x = 1;
@@ -315,23 +325,48 @@ export class PickupAnimation {
         const saved = this._saved;
         this._saved = null;
 
-        if (saved && this._pet) {
+        if (notify) {
+            // Successful pickup: keep the ball in the final mouth pose so the
+            // carrying animation can take it over without a flash.
+            if (this._pet)
+                this._pet.hide();
+            if (this._walkingActor)
+                this._walkingActor.hide();
+
+            const accepted = this._onComplete
+                ? this._onComplete(saved)
+                : false;
+            if (accepted)
+                return true;
+
+            if (saved) {
+                this._restoreVisibility(saved);
+                restoreBallTransforms(this._ballActor, saved);
+            }
+            return true;
+        }
+
+        if (saved) {
+            restoreBallTransforms(this._ballActor, saved);
+            this._restoreVisibility(saved);
+        }
+
+        return true;
+    }
+
+    _restoreVisibility(saved) {
+        if (this._pet) {
             if (saved.petVisible)
                 this._pet.show();
             else
                 this._pet.hide();
         }
-        if (saved && this._walkingActor) {
+        if (this._walkingActor) {
             if (saved.walkingVisible)
                 this._walkingActor.show();
             else
                 this._walkingActor.hide();
         }
-
-        if (notify && this._onComplete)
-            this._onComplete();
-
-        return true;
     }
 
     _disconnectTimeline() {
@@ -349,18 +384,4 @@ export class PickupAnimation {
         this._completedId = 0;
     }
 
-    _restoreBall() {
-        if (!this._saved || !this._ballActor)
-            return;
-
-        const saved = this._saved;
-        this._ballActor.set_pivot_point(
-            saved.ballPivot[0],
-            saved.ballPivot[1]
-        );
-        this._ballActor.set_position(saved.ballX, saved.ballY);
-        this._ballActor.set_scale(saved.ballScaleX, saved.ballScaleY);
-        this._ballActor.rotation_angle_z = saved.ballRotation;
-        this._ballActor.set_opacity(saved.ballOpacity);
-    }
 }
