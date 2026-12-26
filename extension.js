@@ -5,6 +5,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
+import {SleepScheduler} from './src/sleep.js';
 import {WalkingAnimation} from './src/walking.js';
 
 const SIZE = 96;
@@ -22,10 +23,20 @@ export default class BubooExtension extends Extension {
         this.movementFrameId = 0;
         this.movementCompletedId = 0;
         this.idleTimerId = 0;
+        this.sleepPending = false;
+        this.breathingFrameId = 0;
+        this.tailWaggingFrameId = 0;
+        this.tailWaggingCompletedId = 0;
+        this.headTiltingFrameId = 0;
+        this.headTiltingCompletedId = 0;
 
         this.behaviorManager = new BehaviorManager((newState, previousState) => {
             this._onStateChanged(newState, previousState);
         });
+        this.sleepScheduler = new SleepScheduler(
+            () => this._requestSleep(),
+            () => this._wakeFromSleep()
+        );
         console.log(`Buboo state: ${this.behaviorManager.currentState}`);
 
         const headFile = this.dir.resolve_relative_path('assets/puppy-head.png');
@@ -118,6 +129,8 @@ export default class BubooExtension extends Extension {
 
         this.place();
         this._enterIdle();
+        if (this.settings.enable_animations)
+            this.sleepScheduler.start();
 
         console.log('Buboo enabled');
     }
@@ -146,17 +159,67 @@ export default class BubooExtension extends Extension {
             this.walking.start();
             this._startWalkingMovement(destination);
         } else if (newState === PetState.IDLE) {
-            this._enterIdle();
+            if (this.sleepPending && this.settings.enable_animations) {
+                this.sleepPending = false;
+                this.behaviorManager.setState(PetState.SLEEPING);
+            } else {
+                this.sleepPending = false;
+                this._enterIdle();
+            }
+        } else if (newState === PetState.SLEEPING) {
+            if (this.settings.enable_animations)
+                this._enterSleeping();
+            else
+                this.behaviorManager.setState(PetState.IDLE);
         }
+    }
+
+    _requestSleep() {
+        if (!this.settings.enable_animations)
+            return;
+
+        if (this.behaviorManager.currentState === PetState.WALKING) {
+            this.sleepPending = true;
+        } else if (this.behaviorManager.currentState === PetState.IDLE) {
+            this.behaviorManager.setState(PetState.SLEEPING);
+        }
+    }
+
+    _wakeFromSleep() {
+        if (this.behaviorManager.currentState === PetState.SLEEPING)
+            this.behaviorManager.setState(PetState.IDLE);
+    }
+
+    _enterSleeping() {
+        this._stopIdleTimer();
+        this._stopWalkingMovement();
+        this.walking.stop();
+        this._stopIdleAnimations(false);
+        this.walking.actor.hide();
+        this.pet.show();
+        this.tail.rotation_angle_z = 0;
+        this.head.rotation_angle_z = 0;
+        this.head.set_gicon(this.blinkIcon);
+
+        if (!this.breathing) {
+            this.pet.set_scale(1, 1);
+            this._startBreathing();
+        }
+
+        this.sleepScheduler.startSleeping();
     }
 
     _onAnimationsChanged() {
         if (this.settings.enable_animations) {
-            if (this.behaviorManager.currentState === PetState.IDLE)
+            if (this.behaviorManager.currentState === PetState.IDLE) {
                 this._enterIdle();
+                this.sleepScheduler.start();
+            }
             return;
         }
 
+        this.sleepPending = false;
+        this.sleepScheduler.stop();
         this._stopIdleTimer();
         this._stopIdleAnimations();
         this._stopWalkingMovement();
@@ -327,7 +390,7 @@ export default class BubooExtension extends Extension {
         this._startHeadTilting();
     }
 
-    _stopIdleAnimations() {
+    _stopIdleAnimations(stopBreathing = true) {
         if (this.blinkTimerId)
             GLib.source_remove(this.blinkTimerId);
         if (this.blinkCloseTimerId)
@@ -342,19 +405,34 @@ export default class BubooExtension extends Extension {
         this.tailWagTimerId = 0;
         this.headTiltTimerId = 0;
 
-        if (this.breathing) {
+        if (stopBreathing && this.breathing) {
+            if (this.breathingFrameId)
+                this.breathing.disconnect(this.breathingFrameId);
             this.breathing.stop();
             this.breathing = null;
+            this.breathingFrameId = 0;
             this.pet.set_scale(1, 1);
         }
         if (this.tailWagging) {
+            if (this.tailWaggingFrameId)
+                this.tailWagging.disconnect(this.tailWaggingFrameId);
+            if (this.tailWaggingCompletedId)
+                this.tailWagging.disconnect(this.tailWaggingCompletedId);
             this.tailWagging.stop();
             this.tailWagging = null;
+            this.tailWaggingFrameId = 0;
+            this.tailWaggingCompletedId = 0;
             this.tail.rotation_angle_z = 0;
         }
         if (this.headTilting) {
+            if (this.headTiltingFrameId)
+                this.headTilting.disconnect(this.headTiltingFrameId);
+            if (this.headTiltingCompletedId)
+                this.headTilting.disconnect(this.headTiltingCompletedId);
             this.headTilting.stop();
             this.headTilting = null;
+            this.headTiltingFrameId = 0;
+            this.headTiltingCompletedId = 0;
             this.head.rotation_angle_z = 0;
         }
 
@@ -445,16 +523,20 @@ export default class BubooExtension extends Extension {
             repeat_count: 0,
         });
 
-        this.tailWagging.connect('new-frame', (timeline) => {
+        this.tailWaggingFrameId = this.tailWagging.connect('new-frame', (timeline) => {
             const progress = timeline.get_progress();
             const angle = Math.sin(progress * wagCount * 2 * Math.PI);
 
             this.tail.rotation_angle_z = angle * 16;
         });
 
-        this.tailWagging.connect('completed', () => {
+        this.tailWaggingCompletedId = this.tailWagging.connect('completed', (timeline) => {
             this.tail.rotation_angle_z = 0;
+            timeline.disconnect(this.tailWaggingFrameId);
+            timeline.disconnect(this.tailWaggingCompletedId);
             this.tailWagging = null;
+            this.tailWaggingFrameId = 0;
+            this.tailWaggingCompletedId = 0;
             this._scheduleTailWag();
         });
 
@@ -495,7 +577,7 @@ export default class BubooExtension extends Extension {
             duration,
             repeat_count: 0,
         });
-        this.headTilting.connect('new-frame', (timeline) => {
+        this.headTiltingFrameId = this.headTilting.connect('new-frame', (timeline) => {
             const elapsed = timeline.get_elapsed_time();
             let angle;
 
@@ -514,9 +596,13 @@ export default class BubooExtension extends Extension {
 
             this.head.rotation_angle_z = angle;
         });
-        this.headTilting.connect('completed', () => {
+        this.headTiltingCompletedId = this.headTilting.connect('completed', (timeline) => {
             this.head.rotation_angle_z = 0;
+            timeline.disconnect(this.headTiltingFrameId);
+            timeline.disconnect(this.headTiltingCompletedId);
             this.headTilting = null;
+            this.headTiltingFrameId = 0;
+            this.headTiltingCompletedId = 0;
             this._scheduleHeadTilt();
         });
         this.headTilting.start();
@@ -534,7 +620,7 @@ export default class BubooExtension extends Extension {
             repeat_count: -1,
         });
 
-        this.breathing.connect('new-frame', (timeline) => {
+        this.breathingFrameId = this.breathing.connect('new-frame', (timeline) => {
             const progress = timeline.get_progress();
             const breath = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
 
@@ -565,6 +651,12 @@ export default class BubooExtension extends Extension {
             this.settings.disconnect(this.settingsId);
         this.settingsId = 0;
         this.settings = null;
+
+        if (this.sleepScheduler) {
+            this.sleepScheduler.destroy();
+            this.sleepScheduler = null;
+        }
+        this.sleepPending = false;
 
         this._stopIdleTimer();
         this._stopIdleAnimations();
