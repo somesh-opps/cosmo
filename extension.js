@@ -5,6 +5,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
+import {HeartEffects} from './src/hearts.js';
 import {SleepScheduler} from './src/sleep.js';
 import {SleepEffects} from './src/sleep-effects.js';
 import {WalkingAnimation} from './src/walking.js';
@@ -132,6 +133,7 @@ export default class BubooExtension extends Extension {
         this.container.add_child(this.walking.actor);
         this.container.add_child(this.sleepingActor);
         this.sleepEffects = new SleepEffects(this.container);
+        this.heartEffects = new HeartEffects(Main.layoutManager);
         this.clickId = this.container.connect(
             'button-press-event',
             (_actor, event) => {
@@ -139,6 +141,10 @@ export default class BubooExtension extends Extension {
                     return Clutter.EVENT_PROPAGATE;
 
                 console.log('Buboo: clicked');
+                this.heartEffects.spawn(
+                    this.container.get_x(),
+                    this.container.get_y()
+                );
                 return Clutter.EVENT_STOP;
             }
         );
@@ -233,6 +239,7 @@ export default class BubooExtension extends Extension {
         this.walking.stop();
         this._stopIdleAnimations();
         this.sleepEffects.stop();
+        this.heartEffects.stop();
         this._stopSleepingBreathing();
         this.pet.set_pivot_point(0.5, 1.0);
         this.pet.set_scale(1, 1);
@@ -389,6 +396,7 @@ export default class BubooExtension extends Extension {
         this.sleepScheduler.stop();
         this._stopTransition();
         this.sleepEffects.stop();
+        this.heartEffects.stop();
         this._stopSleepingBreathing();
         this._stopIdleTimer();
         this._stopIdleAnimations();
@@ -837,6 +845,10 @@ export default class BubooExtension extends Extension {
         if (this.sleepEffects) {
             this.sleepEffects.destroy();
             this.sleepEffects = null;
+        }
+        if (this.heartEffects) {
+            this.heartEffects.destroy();
+            this.heartEffects = null;
         }
 
         this._stopIdleTimer();
