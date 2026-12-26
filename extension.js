@@ -6,6 +6,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
 import {HeartEffects} from './src/hearts.js';
+import {PettingReaction} from './src/petting.js';
 import {SleepScheduler} from './src/sleep.js';
 import {SleepEffects} from './src/sleep-effects.js';
 import {WalkingAnimation} from './src/walking.js';
@@ -27,6 +28,7 @@ export default class BubooExtension extends Extension {
         this.movementCompletedId = 0;
         this.idleTimerId = 0;
         this.sleepPending = false;
+        this.pettingActive = false;
         this.breathingFrameId = 0;
         this.tailWaggingFrameId = 0;
         this.tailWaggingCompletedId = 0;
@@ -134,6 +136,14 @@ export default class BubooExtension extends Extension {
         this.container.add_child(this.sleepingActor);
         this.sleepEffects = new SleepEffects(this.container);
         this.heartEffects = new HeartEffects(Main.layoutManager);
+        this.pettingReaction = new PettingReaction(
+            this.pet,
+            this.head,
+            this.tail,
+            this.openEyesIcon,
+            this.blinkIcon,
+            () => this._onPettingComplete()
+        );
         this.clickId = this.container.connect(
             'button-press-event',
             (_actor, event) => {
@@ -146,6 +156,7 @@ export default class BubooExtension extends Extension {
                     this.container.get_y(),
                     this.walking.actor.scale_x < 0 ? -1 : 1
                 );
+                this._startPettingReaction();
                 return Clutter.EVENT_STOP;
             }
         );
@@ -222,11 +233,40 @@ export default class BubooExtension extends Extension {
         if (!this.settings.enable_animations)
             return;
 
-        if (this.behaviorManager.currentState === PetState.WALKING) {
+        if (this.pettingActive ||
+            this.behaviorManager.currentState === PetState.WALKING) {
             this.sleepPending = true;
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
             this.behaviorManager.setState(PetState.SLEEPING);
         }
+    }
+
+    _startPettingReaction() {
+        if (this.behaviorManager.currentState !== PetState.IDLE ||
+            this.pettingActive ||
+            this.pettingReaction.active ||
+            !this.settings.enable_animations)
+            return;
+
+        this._stopIdleTimer();
+        this._stopIdleAnimations();
+        this.pettingActive = this.pettingReaction.start();
+    }
+
+    _onPettingComplete() {
+        this.pettingActive = false;
+        if (this.behaviorManager.currentState !== PetState.IDLE ||
+            !this.settings.enable_animations)
+            return;
+
+        if (this.sleepPending) {
+            this.sleepPending = false;
+            this.behaviorManager.setState(PetState.SLEEPING);
+            return;
+        }
+
+        this._startIdleAnimations();
+        this._scheduleNextWalk();
     }
 
     _wakeFromSleep() {
@@ -394,6 +434,8 @@ export default class BubooExtension extends Extension {
         }
 
         this.sleepPending = false;
+        this.pettingActive = false;
+        this.pettingReaction.stop();
         this.sleepScheduler.stop();
         this._stopTransition();
         this.sleepEffects.stop();
@@ -522,6 +564,8 @@ export default class BubooExtension extends Extension {
             () => {
                 this.idleTimerId = 0;
                 if (this.behaviorManager.currentState !== PetState.IDLE)
+                    return GLib.SOURCE_REMOVE;
+                if (this.pettingActive)
                     return GLib.SOURCE_REMOVE;
 
                 if (!this.settings.enable_animations)
@@ -855,6 +899,10 @@ export default class BubooExtension extends Extension {
         this._stopIdleTimer();
         this._stopIdleAnimations();
         this._stopSleepingBreathing();
+        if (this.pettingReaction) {
+            this.pettingReaction.destroy();
+            this.pettingReaction = null;
+        }
         this._stopWalkingMovement();
         if (this.walking)
             this.walking.stop();
