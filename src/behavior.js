@@ -2,6 +2,9 @@ export const PetState = Object.freeze({
     IDLE: 'idle',
     WALKING: 'walking',
     SLEEPING: 'sleeping',
+    CHASING: 'chasing',
+    FETCHING: 'fetching',
+    RETURNING: 'returning',
 });
 
 export class BehaviorManager {
