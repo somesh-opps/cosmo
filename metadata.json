@@ -2,7 +2,7 @@
     "name": "Buboo",
     "uuid": "buboo@somesh.local",
     "shell-version": ["51"],
-    "version": 3,
-    "version-name": "0.3.0",
-    "description": "An animated desktop puppy for GNOME that walks around, blinks, breathes, wags its tail and keeps you company."
+    "version": 4,
+    "version-name": "0.4.0",
+    "description": "An animated desktop puppy for GNOME that walks around, sleeps, blinks, breathes, wags its tail and keeps you company."
 }
