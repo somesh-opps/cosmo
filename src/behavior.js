@@ -5,6 +5,8 @@ export const PetState = Object.freeze({
     CHASING: 'chasing',
     FETCHING: 'fetching',
     RETURNING: 'returning',
+    DROPPING: 'dropping',
+    CELEBRATING: 'celebrating',
 });
 
 export class BehaviorManager {

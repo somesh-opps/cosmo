@@ -5,6 +5,7 @@ import {restoreBallTransforms} from './pickup.js';
 const SPEED = 135; // logical pixels per second
 const STRIDE = 80; // distance covered by one eight-frame cycle
 const SIZE = 96;
+const GRIP_HALF = 9;
 
 export class CarryingAnimation {
     constructor(container, pet, walking, ballActor, onComplete) {
@@ -15,6 +16,8 @@ export class CarryingAnimation {
         this._onComplete = onComplete;
         this._timeline = null;
         this._saved = null;
+        this._facing = 1;
+        this._previousMirror = false;
     }
 
     get active() {
@@ -34,6 +37,7 @@ export class CarryingAnimation {
         const distance = Math.abs(delta);
         const facing = Math.sign(delta) || direction;
         this._saved = saved;
+        this._facing = facing;
         this._previousMirror = this._walking.actor.scale_x < 0;
         this._pet.hide();
         this._walking.stop();
@@ -41,7 +45,7 @@ export class CarryingAnimation {
         this._walking.actor.show();
         this._ballActor.opacity = 0;
         saved.grip.scale_x = facing;
-        saved.grip.set_position((facing < 0 ? SIZE - 86 : 86) - 9, 44);
+        saved.grip.set_position((facing < 0 ? SIZE - 86 : 86) - GRIP_HALF, 44);
         saved.grip.show();
 
         // Position and gait share a single clock. The grip inherits the
@@ -80,6 +84,7 @@ export class CarryingAnimation {
     _finish(notify) {
         if (!this._saved)
             return false;
+
         const t = this._timeline;
         this._timeline = null;
         if (t) {
@@ -87,15 +92,33 @@ export class CarryingAnimation {
             t.disconnect(this._done);
             t.stop();
         }
+
         const saved = this._saved;
         this._saved = null;
-        saved.grip.hide();
         this._walking.actor.hide();
         this._walking.setMirrored(this._previousMirror);
-        this._ballActor.hide();
-        restoreBallTransforms(this._ballActor, saved);
-        if (notify)
-            this._onComplete();
+
+        if (notify) {
+            const handoff = {
+                direction: this._facing,
+                grip: saved.grip,
+                saved,
+                originX: this._container.get_x(),
+                originY: this._container.get_y(),
+                groundY: this._container.get_y() + SIZE,
+                gripCenterX: saved.grip.get_x() + GRIP_HALF,
+                gripCenterY: saved.grip.get_y() + GRIP_HALF,
+            };
+
+            if (this._onComplete?.(handoff))
+                return true;
+        }
+
+        saved.grip.hide();
+        if (this._ballActor) {
+            this._ballActor.hide();
+            restoreBallTransforms(this._ballActor, saved);
+        }
         return true;
     }
 

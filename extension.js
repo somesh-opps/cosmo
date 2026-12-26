@@ -8,6 +8,8 @@ import {BehaviorManager, PetState} from './src/behavior.js';
 import {BallAiming} from './src/aiming.js';
 import {Ball} from './src/ball.js';
 import {CarryingAnimation} from './src/carrying.js';
+import {CelebrationAnimation} from './src/celebration.js';
+import {DroppingAnimation} from './src/dropping.js';
 import {HeartEffects} from './src/hearts.js';
 import {PettingReaction} from './src/petting.js';
 import {
@@ -44,7 +46,16 @@ export default class BubooExtension extends Extension {
         this.ballInUse = false;
         this.pickup = null;
         this.carrying = null;
+        this.dropping = null;
+        this.celebration = null;
         this.pickupHandoff = null;
+        this.dropHandoff = null;
+        this.dropDirection = 1;
+        this.celebrationDone = false;
+        this.ballGone = false;
+        this.ballRestoreState = null;
+        this.fetchOriginX = null;
+        this._fetchFinishing = false;
         this.chaseDirection = null;
         this.aiming = null;
         this.sleepPending = false;
@@ -188,7 +199,10 @@ export default class BubooExtension extends Extension {
                     return Clutter.EVENT_PROPAGATE;
 
                 if (this._isPickupActive() || this._isCarryingActive() ||
-                    this.behaviorManager.currentState === PetState.RETURNING)
+                    this._isDroppingActive() || this._isCelebratingActive() ||
+                    this.behaviorManager.currentState === PetState.RETURNING ||
+                    this.behaviorManager.currentState === PetState.DROPPING ||
+                    this.behaviorManager.currentState === PetState.CELEBRATING)
                     return Clutter.EVENT_STOP;
 
                 if (this.aiming.active)
@@ -239,7 +253,28 @@ export default class BubooExtension extends Extension {
             this.pet,
             this.walking,
             this.ball.actor,
-            () => this._onCarryingComplete()
+            handoff => this._onCarryingComplete(handoff)
+        );
+        this.dropping = new DroppingAnimation(
+            layout,
+            this.container,
+            this.pet,
+            this.walking,
+            this.pickup,
+            this.ball.actor,
+            () => this._onDroppingComplete(),
+            () => this._onDropBallGone()
+        );
+        this.celebration = new CelebrationAnimation(
+            this.container,
+            this.pet,
+            this.head,
+            this.tail,
+            this.openEyesIcon,
+            this.blinkIcon,
+            this.heartEffects,
+            () => this.dropDirection,
+            () => this._onCelebrationComplete()
         );
         this.aiming = new BallAiming(
             this.dir,
@@ -257,8 +292,24 @@ export default class BubooExtension extends Extension {
             this.screenShieldId = this.screenShield.connect(
                 'locked-changed',
                 () => {
-                    if (this.screenShield.locked && this.aiming)
+                    if (!this.screenShield.locked)
+                        return;
+                    if (this.aiming)
                         this.aiming.cancel();
+                    if (this.behaviorManager &&
+                        (this.behaviorManager.currentState === PetState.DROPPING ||
+                         this.behaviorManager.currentState === PetState.CELEBRATING ||
+                         this._isDroppingActive() ||
+                         this._isCelebratingActive())) {
+                        this._cancelCelebration();
+                        this._cancelDropping();
+                        this.dropHandoff = null;
+                        this.dropDirection = 1;
+                        this.celebrationDone = false;
+                        this.ballGone = false;
+                        this._cancelBallThrow();
+                        this.behaviorManager.setState(PetState.IDLE);
+                    }
                 }
             );
         }
@@ -305,6 +356,10 @@ export default class BubooExtension extends Extension {
             this._startFetching();
         } else if (newState === PetState.RETURNING) {
             this._startReturning();
+        } else if (newState === PetState.DROPPING) {
+            this._startDropping();
+        } else if (newState === PetState.CELEBRATING) {
+            this._startCelebrating();
         } else if (newState === PetState.IDLE) {
             if (!this.settings.enable_animations) {
                 this._enterIdle();
@@ -331,9 +386,12 @@ export default class BubooExtension extends Extension {
 
         if (this.pettingActive || this.ballInUse || this.aiming.active ||
             this._isPickupActive() || this._isCarryingActive() ||
+            this._isDroppingActive() || this._isCelebratingActive() ||
             this.behaviorManager.currentState === PetState.WALKING ||
             this.behaviorManager.currentState === PetState.FETCHING ||
-            this.behaviorManager.currentState === PetState.RETURNING) {
+            this.behaviorManager.currentState === PetState.RETURNING ||
+            this.behaviorManager.currentState === PetState.DROPPING ||
+            this.behaviorManager.currentState === PetState.CELEBRATING) {
             this.sleepPending = true;
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
             this.behaviorManager.setState(PetState.SLEEPING);
@@ -346,6 +404,8 @@ export default class BubooExtension extends Extension {
             this.ballInUse ||
             this._isPickupActive() ||
             this._isCarryingActive() ||
+            this._isDroppingActive() ||
+            this._isCelebratingActive() ||
             this.pettingReaction.active ||
             !this.settings.enable_animations)
             return;
@@ -385,6 +445,11 @@ export default class BubooExtension extends Extension {
     }
 
     _enterSleeping() {
+        this._cancelCelebration();
+        this._cancelDropping();
+        this.dropHandoff = null;
+        this.celebrationDone = false;
+        this.ballGone = false;
         this._cancelBallThrow();
         this._stopIdleTimer();
         this._stopWalkingMovement();
@@ -554,9 +619,16 @@ export default class BubooExtension extends Extension {
 
         this.sleepPending = false;
         this.aiming.cancel();
+        this._cancelCelebration();
+        this._cancelDropping();
         this._cancelCarrying();
         this._cancelPickup();
         this.pickupHandoff = null;
+        this.dropHandoff = null;
+        this.dropDirection = 1;
+        this.celebrationDone = false;
+        this.ballGone = false;
+        this._fetchFinishing = false;
         this._cancelBallThrow();
         this.pettingActive = false;
         this.pettingReaction.stop();
@@ -660,6 +732,10 @@ export default class BubooExtension extends Extension {
     }
 
     _enterIdle() {
+        if (this._isCelebratingActive())
+            this._cancelCelebration();
+        if (this._isDroppingActive())
+            this._cancelDropping();
         if (this._isCarryingActive())
             this._cancelCarrying();
         this._stopTransition();
@@ -686,7 +762,8 @@ export default class BubooExtension extends Extension {
         this._stopIdleTimer();
         if (this.behaviorManager.currentState !== PetState.IDLE ||
             !this.settings.enable_animations || this.ballInUse ||
-            this._isPickupActive() || this.aiming.active)
+            this._isPickupActive() || this._isDroppingActive() ||
+            this._isCelebratingActive() || this.aiming.active)
             return;
 
         const duration = MIN_IDLE_DURATION + Math.floor(
@@ -738,9 +815,16 @@ export default class BubooExtension extends Extension {
 
     _onMonitorsChanged() {
         this.aiming.cancel();
+        this._cancelCelebration();
+        this._cancelDropping();
         this._cancelCarrying();
         this._cancelPickup();
         this.pickupHandoff = null;
+        this.dropHandoff = null;
+        this.dropDirection = 1;
+        this.celebrationDone = false;
+        this.ballGone = false;
+        this._fetchFinishing = false;
         this._cancelBallThrow();
         this._stopIdleTimer();
         this._stopWalkingMovement();
@@ -749,7 +833,9 @@ export default class BubooExtension extends Extension {
         if (this.behaviorManager.currentState === PetState.WALKING ||
             this.behaviorManager.currentState === PetState.CHASING ||
             this.behaviorManager.currentState === PetState.FETCHING ||
-            this.behaviorManager.currentState === PetState.RETURNING) {
+            this.behaviorManager.currentState === PetState.RETURNING ||
+            this.behaviorManager.currentState === PetState.DROPPING ||
+            this.behaviorManager.currentState === PetState.CELEBRATING) {
             this.behaviorManager.setState(PetState.IDLE);
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
             if (this.sleepPending && !this.pettingActive &&
@@ -860,6 +946,8 @@ export default class BubooExtension extends Extension {
     }
 
     _startChasing() {
+        this._cancelCelebration();
+        this._cancelDropping();
         this._stopIdleTimer();
         this._stopIdleAnimations();
         this._stopWalkingMovement();
@@ -916,6 +1004,8 @@ export default class BubooExtension extends Extension {
     }
 
     _startFetching() {
+        this._cancelCelebration();
+        this._cancelDropping();
         this._stopIdleTimer();
         this._stopWalkingMovement();
         this.walking.stop();
@@ -988,12 +1078,124 @@ export default class BubooExtension extends Extension {
         }
     }
 
-    _onCarryingComplete() {
+    _onCarryingComplete(handoff) {
         if (this.behaviorManager.currentState !== PetState.RETURNING)
+            return false;
+
+        if (!this.dropping || !this.ballInUse ||
+            !this.settings.enable_animations ||
+            !handoff || !handoff.grip || !handoff.saved) {
+            this._cancelBallThrow();
+            this.behaviorManager.setState(PetState.IDLE);
+            return false;
+        }
+
+        this.dropHandoff = handoff;
+        this.ballRestoreState = handoff.saved;
+        this.celebrationDone = false;
+        this.ballGone = false;
+        this.behaviorManager.setState(PetState.DROPPING);
+        return true;
+    }
+
+    _startDropping() {
+        this._stopIdleTimer();
+        this._stopIdleAnimations();
+        this._stopWalkingMovement();
+        this.walking.stop();
+        this.sleepingActor.hide();
+
+        const handoff = this.dropHandoff;
+        this.dropHandoff = null;
+
+        if (!this.settings.enable_animations || !this.ballInUse ||
+            !this.dropping || !handoff ||
+            !handoff.grip || !handoff.saved) {
+            if (handoff?.grip)
+                handoff.grip.hide();
+            if (this.ball?.actor && handoff?.saved)
+                restoreBallTransforms(this.ball.actor, handoff.saved);
+            this.dropDirection = 1;
+            this.celebrationDone = false;
+            this.ballGone = false;
+            this._cancelBallThrow();
+            this.behaviorManager.setState(PetState.IDLE);
+            return;
+        }
+
+        this.dropDirection = handoff.direction === -1 ? -1 : 1;
+        if (!this.dropping.start(this.dropDirection, handoff)) {
+            if (handoff.grip)
+                handoff.grip.hide();
+            if (this.ball?.actor)
+                restoreBallTransforms(this.ball.actor, handoff.saved);
+            this.dropDirection = 1;
+            this.celebrationDone = false;
+            this.ballGone = false;
+            this._cancelBallThrow();
+            this.behaviorManager.setState(PetState.IDLE);
+        }
+    }
+
+    _onDroppingComplete() {
+        if (!this.behaviorManager ||
+            this.behaviorManager.currentState !== PetState.DROPPING)
             return;
 
+        this.behaviorManager.setState(PetState.CELEBRATING);
+    }
+
+    _onDropBallGone() {
+        this.ballGone = true;
+        this._finishFetchIfReady();
+    }
+
+    _startCelebrating() {
+        this._stopIdleTimer();
+        this._stopIdleAnimations();
+        this._stopWalkingMovement();
+        this.walking.stop();
+        this.sleepEffects.stop();
+
+        if (!this.celebration || !this.settings.enable_animations ||
+            !this.celebration.start()) {
+            this.celebrationDone = true;
+            this._finishFetchIfReady();
+        }
+    }
+
+    _onCelebrationComplete() {
+        this.celebrationDone = true;
+        this._finishFetchIfReady();
+    }
+
+    _finishFetchIfReady() {
+        if (!this.behaviorManager ||
+            this.behaviorManager.currentState !== PetState.CELEBRATING)
+            return;
+        if (!this.celebrationDone || !this.ballGone || this._fetchFinishing)
+            return;
+
+        this._fetchFinishing = true;
+        this._completeFetch();
+        this._fetchFinishing = false;
+    }
+
+    _completeFetch() {
+        this._cancelCelebration();
+        this._cancelDropping();
+        this.dropHandoff = null;
+        this.dropDirection = 1;
+        this.celebrationDone = false;
+        this.ballGone = false;
         this._cancelBallThrow();
-        this.behaviorManager.setState(PetState.IDLE);
+
+        const shouldSleep = this.sleepPending;
+        this.sleepPending = false;
+        if (shouldSleep)
+            this.behaviorManager.setState(PetState.SLEEPING);
+        else
+            this.behaviorManager.setState(PetState.IDLE);
     }
 
     _isPickupActive() {
@@ -1002,6 +1204,14 @@ export default class BubooExtension extends Extension {
 
     _isCarryingActive() {
         return !!(this.carrying && this.carrying.active);
+    }
+
+    _isDroppingActive() {
+        return !!(this.dropping && this.dropping.active);
+    }
+
+    _isCelebratingActive() {
+        return !!(this.celebration && this.celebration.active);
     }
 
     _cancelPickup() {
@@ -1014,20 +1224,37 @@ export default class BubooExtension extends Extension {
             this.carrying.stop();
     }
 
+    _cancelDropping() {
+        if (this.dropping)
+            this.dropping.stop();
+    }
+
+    _cancelCelebration() {
+        if (this.celebration)
+            this.celebration.stop();
+    }
+
     _cancelBallThrow() {
         if (this.chaseDelayTimerId)
             GLib.source_remove(this.chaseDelayTimerId);
         this.chaseDelayTimerId = 0;
         this.chaseDirection = null;
         this.ballInUse = false;
+        this.fetchOriginX = null;
         if (this.ball)
             this.ball.stop();
+        if (this.ballRestoreState) {
+            if (this.ball && this.ball.actor)
+                restoreBallTransforms(this.ball.actor, this.ballRestoreState);
+            this.ballRestoreState = null;
+        }
         if (this.walking)
             this.walking.setSpeed(1);
     }
 
     _startIdleAnimations() {
-        if (this._isPickupActive() || this._isCarryingActive())
+        if (this._isPickupActive() || this._isCarryingActive() ||
+            this._isDroppingActive() || this._isCelebratingActive())
             return;
 
         this._startBreathing();
@@ -1305,20 +1532,33 @@ export default class BubooExtension extends Extension {
         this.sleepPending = false;
         this.wakeInProgress = false;
         this.wakeReactionPending = false;
+        this.celebrationDone = false;
+        this.ballGone = false;
+        this._fetchFinishing = false;
+        if (this.celebration) {
+            this.celebration.destroy();
+            this.celebration = null;
+        }
+        if (this.dropping) {
+            this.dropping.destroy();
+            this.dropping = null;
+        }
         if (this.aiming) {
             this.aiming.destroy();
             this.aiming = null;
-        }
-        if (this.pickup) {
-            this.pickup.destroy();
-            this.pickup = null;
         }
         if (this.carrying) {
             this.carrying.destroy();
             this.carrying = null;
         }
         this.pickupHandoff = null;
+        this.dropHandoff = null;
+        this.dropDirection = 1;
         this._cancelBallThrow();
+        if (this.pickup) {
+            this.pickup.destroy();
+            this.pickup = null;
+        }
         this._stopTransition();
         if (this.sleepEffects) {
             this.sleepEffects.destroy();
