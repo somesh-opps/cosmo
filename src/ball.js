@@ -4,7 +4,6 @@ import St from 'gi://St';
 
 const BALL_SIZE = 24;
 const MIN_TRAVEL_DISTANCE = 200;
-const MAX_TRAVEL_DISTANCE = 450;
 const MIN_PEAK_HEIGHT = 80;
 const MAX_PEAK_HEIGHT = 150;
 const HORIZONTAL_SPEED = 300;
@@ -42,23 +41,21 @@ export class Ball {
         return this._active;
     }
 
-    throwBall(startX, groundY, direction, monitor) {
+    throwBall(startX, groundY, targetX, monitor) {
         if (this._destroyed || this._active ||
-            !St.Settings.get().enable_animations || !monitor)
+            !St.Settings.get().enable_animations || !monitor ||
+            !Number.isFinite(targetX))
             return false;
 
         const minX = monitor.x;
         const maxX = monitor.x + monitor.width - BALL_SIZE;
         const x = Math.max(minX, Math.min(maxX, startX));
-        const sign = direction < 0 ? -1 : 1;
-        const available = sign > 0 ? maxX - x : x - minX;
-        const maxDistance = Math.min(MAX_TRAVEL_DISTANCE, available);
-        if (maxDistance < MIN_TRAVEL_DISTANCE)
+        const target = Math.max(minX, Math.min(maxX, targetX));
+        const distance = Math.abs(target - x);
+        if (distance < MIN_TRAVEL_DISTANCE)
             return false;
 
-        const distance = MIN_TRAVEL_DISTANCE + Math.floor(
-            Math.random() * (maxDistance - MIN_TRAVEL_DISTANCE + 1)
-        );
+        const sign = target < x ? -1 : 1;
         const y = Math.max(
             monitor.y,
             Math.min(
@@ -70,8 +67,10 @@ export class Ball {
         if (maxPeak < MIN_PEAK_HEIGHT)
             return false;
 
-        const peakHeight = MIN_PEAK_HEIGHT +
-            Math.random() * (maxPeak - MIN_PEAK_HEIGHT);
+        const peakHeight = Math.min(
+            maxPeak,
+            Math.max(MIN_PEAK_HEIGHT, distance * 0.3)
+        );
         const flightDuration = distance / HORIZONTAL_SPEED;
         const gravity = 8 * peakHeight / (flightDuration * flightDuration);
         const initialVelocity = 4 * peakHeight / flightDuration;

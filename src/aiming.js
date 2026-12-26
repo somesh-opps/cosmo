@@ -1,0 +1,214 @@
+import Gio from 'gi://Gio';
+import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+
+const BALL_SIZE = 24;
+const AIM_TIMEOUT = 15 * 1000;
+
+export class BallAiming {
+    constructor(extensionDir, layoutManager, onTargetSelected, onAimEnded) {
+        if (typeof onTargetSelected !== 'function')
+            throw new TypeError('onTargetSelected must be a function');
+        if (typeof onAimEnded !== 'function')
+            throw new TypeError('onAimEnded must be a function');
+
+        const file = extensionDir.resolve_relative_path('assets/ball.png');
+        if (!file.query_exists(null))
+            throw new Error('Missing ball image: ' + file.get_path());
+
+        this._layoutManager = layoutManager;
+        this._onTargetSelected = onTargetSelected;
+        this._onAimEnded = onAimEnded;
+        this._active = false;
+        this._destroyed = false;
+        this._attached = false;
+        this._modalGrab = null;
+        this._timeoutId = 0;
+        this._monitor = null;
+        this._targetX = 0;
+
+        this._preview = new St.Icon({
+            gicon: new Gio.FileIcon({file}),
+            icon_size: BALL_SIZE,
+            reactive: false,
+        });
+        this._preview.set_size(BALL_SIZE, BALL_SIZE);
+        this._preview.set_opacity(140);
+        this._preview.hide();
+
+        this._eventActor = new St.Widget({
+            width: 0,
+            height: 0,
+            reactive: true,
+            can_focus: true,
+        });
+        this._eventId = this._eventActor.connect(
+            'event',
+            (_actor, event) => this._onEvent(event)
+        );
+        Main.uiGroup.add_child(this._eventActor);
+    }
+
+    get active() {
+        return this._active;
+    }
+
+    start(monitor, pointerX, pointerY) {
+        if (this._destroyed || this._active ||
+            !St.Settings.get().enable_animations || !monitor ||
+            !Number.isFinite(pointerX) || !Number.isFinite(pointerY))
+            return false;
+
+        const grab = Main.pushModal(this._eventActor, {
+            actionMode: Shell.ActionMode.NORMAL,
+        });
+        if (!grab)
+            return false;
+
+        this._active = true;
+        this._modalGrab = grab;
+        this._monitor = monitor;
+
+        try {
+            this._updateTarget(pointerX, pointerY);
+            this._layoutManager.addChrome(this._preview, {
+                affectsStruts: false,
+                trackFullscreen: true,
+            });
+            this._attached = true;
+            this._preview.show();
+            this._timeoutId = GLib.timeout_add(
+                GLib.PRIORITY_DEFAULT,
+                AIM_TIMEOUT,
+                () => {
+                    this._timeoutId = 0;
+                    this.cancel();
+                    return GLib.SOURCE_REMOVE;
+                }
+            );
+        } catch (error) {
+            this._finish();
+            throw error;
+        }
+
+        return true;
+    }
+
+    _updateTarget(pointerX, pointerY) {
+        const monitor = this._monitor;
+        const centerX = Math.max(
+            monitor.x + BALL_SIZE / 2,
+            Math.min(
+                monitor.x + monitor.width - BALL_SIZE / 2,
+                pointerX
+            )
+        );
+        const centerY = Math.max(
+            monitor.y + BALL_SIZE / 2,
+            Math.min(
+                monitor.y + monitor.height - BALL_SIZE / 2,
+                pointerY
+            )
+        );
+        this._targetX = centerX - BALL_SIZE / 2;
+        this._preview.set_position(this._targetX, centerY - BALL_SIZE / 2);
+    }
+
+    _onEvent(event) {
+        if (!this._active)
+            return Clutter.EVENT_PROPAGATE;
+
+        switch (event.type()) {
+        case Clutter.EventType.MOTION: {
+            const [x, y] = event.get_coords();
+            this._updateTarget(x, y);
+            break;
+        }
+        case Clutter.EventType.BUTTON_PRESS: {
+            const button = event.get_button();
+            if (button === Clutter.BUTTON_SECONDARY) {
+                this.cancel();
+                break;
+            }
+            if (button === Clutter.BUTTON_PRIMARY) {
+                const [x, y] = event.get_coords();
+                this._updateTarget(x, y);
+
+                let accepted;
+                try {
+                    accepted = this._onTargetSelected(this._targetX);
+                } catch (error) {
+                    this._finish();
+                    this._onAimEnded(false);
+                    throw error;
+                }
+
+                if (accepted) {
+                    this._finish();
+                    this._onAimEnded(true);
+                }
+            }
+            break;
+        }
+        case Clutter.EventType.KEY_PRESS:
+            if (event.get_key_symbol() === Clutter.KEY_Escape)
+                this.cancel();
+            break;
+        default:
+            break;
+        }
+
+        return Clutter.EVENT_STOP;
+    }
+
+    cancel() {
+        if (!this._finish())
+            return false;
+
+        this._onAimEnded(false);
+        return true;
+    }
+
+    _finish() {
+        if (!this._active)
+            return false;
+
+        this._active = false;
+        this._monitor = null;
+        if (this._timeoutId)
+            GLib.source_remove(this._timeoutId);
+        this._timeoutId = 0;
+
+        const grab = this._modalGrab;
+        this._modalGrab = null;
+        try {
+            if (grab)
+                Main.popModal(grab);
+        } finally {
+            this._preview.hide();
+            if (this._attached) {
+                this._layoutManager.removeChrome(this._preview);
+                this._attached = false;
+            }
+        }
+
+        return true;
+    }
+
+    destroy() {
+        if (this._destroyed)
+            return;
+
+        this._finish();
+        this._eventActor.disconnect(this._eventId);
+        this._eventActor.destroy();
+        this._preview.destroy();
+        this._layoutManager = null;
+        this._onTargetSelected = null;
+        this._onAimEnded = null;
+        this._destroyed = true;
+    }
+}
