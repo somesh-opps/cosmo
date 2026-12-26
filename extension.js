@@ -36,7 +36,7 @@ const MIN_IDLE_DURATION = 8000;
 const MAX_IDLE_DURATION = 20000;
 const SLEEP_POSE_SCALE_Y = 0.75;
 
-export default class BubooExtension extends Extension {
+export default class CosmoExtension extends Extension {
     enable() {
         this.movement = null;
         this.movementFrameId = 0;
@@ -82,7 +82,7 @@ export default class BubooExtension extends Extension {
             () => this._requestSleep(),
             () => this._wakeFromSleep()
         );
-        console.log(`Buboo state: ${this.behaviorManager.currentState}`);
+        console.log(`Cosmo state: ${this.behaviorManager.currentState}`);
 
         const headFile = this.dir.resolve_relative_path('assets/puppy-head.png');
         const blinkFile = this.dir.resolve_relative_path('assets/puppy-head-blink.png');
@@ -112,7 +112,7 @@ export default class BubooExtension extends Extension {
             width: SIZE,
             height: SIZE,
             reactive: false,
-            accessible_name: 'Buboo',
+            accessible_name: 'Cosmo',
         });
 
         this.tail = new St.Icon({
@@ -324,11 +324,11 @@ export default class BubooExtension extends Extension {
         if (this.settings.enable_animations)
             this.sleepScheduler.start();
 
-        console.log('Buboo enabled');
+        console.log('Cosmo enabled');
     }
 
     _onStateChanged(newState, previousState) {
-        console.log(`Buboo state changed: ${previousState} -> ${newState}`);
+        console.log(`Cosmo state changed: ${previousState} -> ${newState}`);
 
         if (newState === PetState.WALKING) {
             this._stopIdleTimer();
@@ -1619,6 +1619,6 @@ export default class BubooExtension extends Extension {
             this.head = null;
         }
 
-        console.log('Buboo disabled');
+        console.log('Cosmo disabled');
     }
 }

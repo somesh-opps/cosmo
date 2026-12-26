@@ -1,12 +1,12 @@
 <p align="center">
-  <img src="assets/walking/walk-01.png" width="128" alt="Buboo, a golden puppy wearing a blue bandana">
+  <img src="assets/walking/walk-01.png" width="128" alt="Cosmo, a golden puppy wearing a blue bandana">
 </p>
 
-# Buboo
+# Cosmo
 
 **v1.0.0 · A New Friend** · GNOME Shell 51 · Tested on Arch Linux with Wayland
 
-Meet Buboo, an interactive desktop puppy for GNOME Shell. He adds a little life to the bottom of your screen, greeting you with curious movements and keeping himself busy with walks, naps, pets, and a favorite game of fetch.
+Meet Cosmo, an interactive desktop puppy for GNOME Shell. He adds a little life to the bottom of your screen, greeting you with curious movements and keeping himself busy with walks, naps, pets, and a favorite game of fetch.
 
 ## Features
 
@@ -27,8 +27,8 @@ Meet Buboo, an interactive desktop puppy for GNOME Shell. He adds a little life 
 
 | Action | Control |
 | --- | --- |
-| Pet Buboo | Left-click while he is sitting |
-| Wake Buboo | Left-click while he is sleeping |
+| Pet Cosmo | Left-click while he is sitting |
+| Wake Cosmo | Left-click while he is sleeping |
 | Show hearts | Left-click while he is walking |
 | Aim and throw the ball | Right-click while he is idle, move the pointer, then left-click to throw |
 | Cancel ball aiming | Right-click or press <kbd>Esc</kbd> while aiming |
@@ -36,56 +36,56 @@ Meet Buboo, an interactive desktop puppy for GNOME Shell. He adds a little life 
 ## Installation
 
 1. Check GNOME Shell with `gnome-shell --version`. This stable release is compatible with **GNOME Shell 51**.
-2. Open [Buboo releases](https://github.com/somesh-opps/buboo/releases) and download **`buboo-v1.0.0.zip`**.
+2. Open [Cosmo releases](https://github.com/somesh-opps/cosmo/releases) and download **`cosmo-v1.0.0.zip`**.
 3. Install it from a terminal:
 
 ```bash
-gnome-extensions install ~/Downloads/buboo-v1.0.0.zip
+gnome-extensions install ~/Downloads/cosmo-v1.0.0.zip
 ```
 
-Log out of GNOME and log back in, then enable Buboo:
+Log out of GNOME and log back in, then enable Cosmo:
 
 ```bash
-gnome-extensions enable buboo@somesh.local
+gnome-extensions enable cosmo@somesh-opps.github.io
 ```
 
 You can verify the result with:
 
 ```bash
-gnome-extensions info buboo@somesh.local
+gnome-extensions info cosmo@somesh-opps.github.io
 ```
 
 ## Upgrading
 
-To upgrade, download **`buboo-v1.0.0.zip`** and install it with the force option:
+To upgrade, download **`cosmo-v1.0.0.zip`** and install it with the force option:
 
 ```bash
-gnome-extensions install --force ~/Downloads/buboo-v1.0.0.zip
+gnome-extensions install --force ~/Downloads/cosmo-v1.0.0.zip
 ```
 
-Log out and back in if GNOME requires it, then confirm that Buboo is enabled.
+Log out and back in if GNOME requires it, then confirm that Cosmo is enabled.
 
 ## Disabling
 
-Temporarily hide Buboo until you enable him again:
+Temporarily hide Cosmo until you enable him again:
 
 ```bash
-gnome-extensions disable buboo@somesh.local
+gnome-extensions disable cosmo@somesh-opps.github.io
 ```
 
 ## Uninstalling
 
-Remove Buboo completely:
+Remove Cosmo completely:
 
 ```bash
-gnome-extensions uninstall buboo@somesh.local
+gnome-extensions uninstall cosmo@somesh-opps.github.io
 ```
 
 ## Compatibility
 
-Buboo is designed for **GNOME Shell 51** and has been tested on **Arch Linux with Wayland**.
+Cosmo is designed for **GNOME Shell 51** and has been tested on **Arch Linux with Wayland**.
 
-If GNOME's animation preference is disabled, Buboo remains still until animations are enabled again.
+If GNOME's animation preference is disabled, Cosmo remains still until animations are enabled again.
 
 ## Roadmap
 
@@ -93,4 +93,4 @@ Future releases may add more customization, additional pet interactions, and fur
 
 ## License
 
-Buboo is licensed under the [GNU General Public License v3.0](LICENSE).
+Cosmo is licensed under the [GNU General Public License v3.0](LICENSE).
