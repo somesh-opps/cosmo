@@ -29,6 +29,8 @@ export default class BubooExtension extends Extension {
         this.tailWaggingCompletedId = 0;
         this.headTiltingFrameId = 0;
         this.headTiltingCompletedId = 0;
+        this.sleepingBreathing = null;
+        this.sleepingBreathingFrameId = 0;
 
         this.behaviorManager = new BehaviorManager((newState, previousState) => {
             this._onStateChanged(newState, previousState);
@@ -43,6 +45,7 @@ export default class BubooExtension extends Extension {
         const blinkFile = this.dir.resolve_relative_path('assets/puppy-head-blink.png');
         const torsoFile = this.dir.resolve_relative_path('assets/puppy-torso.png');
         const tailFile = this.dir.resolve_relative_path('assets/puppy-tail.png');
+        const sleepingFile = this.dir.resolve_relative_path('assets/puppy-sleep.png');
 
         if (!headFile.query_exists(null))
             throw new Error('Missing puppy head image: ' + headFile.get_path());
@@ -52,11 +55,14 @@ export default class BubooExtension extends Extension {
             throw new Error('Missing puppy torso image: ' + torsoFile.get_path());
         if (!tailFile.query_exists(null))
             throw new Error('Missing puppy tail image: ' + tailFile.get_path());
+        if (!sleepingFile.query_exists(null))
+            throw new Error('Missing sleeping puppy image: ' + sleepingFile.get_path());
 
         this.openEyesIcon = new Gio.FileIcon({file: headFile});
         this.blinkIcon = new Gio.FileIcon({file: blinkFile});
         this.torsoIcon = new Gio.FileIcon({file: torsoFile});
         this.tailIcon = new Gio.FileIcon({file: tailFile});
+        this.sleepingIcon = new Gio.FileIcon({file: sleepingFile});
 
         this.pet = new St.Widget({
             layout_manager: new Clutter.FixedLayout(),
@@ -99,6 +105,16 @@ export default class BubooExtension extends Extension {
         this.walking = new WalkingAnimation(this.dir);
         this.walking.actor.hide();
 
+        this.sleepingActor = new St.Icon({
+            gicon: this.sleepingIcon,
+            icon_size: SIZE,
+            reactive: false,
+        });
+        this.sleepingActor.set_position(0, 0);
+        this.sleepingActor.set_size(SIZE, SIZE);
+        this.sleepingActor.set_pivot_point(0.5, 1.0);
+        this.sleepingActor.hide();
+
         this.container = new St.Widget({
             layout_manager: new Clutter.FixedLayout(),
             width: SIZE,
@@ -109,6 +125,7 @@ export default class BubooExtension extends Extension {
         this.walking.actor.set_position(0, 0);
         this.container.add_child(this.pet);
         this.container.add_child(this.walking.actor);
+        this.container.add_child(this.sleepingActor);
 
         const layout = Main.layoutManager;
 
@@ -194,19 +211,47 @@ export default class BubooExtension extends Extension {
         this._stopIdleTimer();
         this._stopWalkingMovement();
         this.walking.stop();
-        this._stopIdleAnimations(false);
+        this._stopIdleAnimations();
+        this.pet.hide();
         this.walking.actor.hide();
-        this.pet.show();
-        this.tail.rotation_angle_z = 0;
-        this.head.rotation_angle_z = 0;
-        this.head.set_gicon(this.blinkIcon);
-
-        if (!this.breathing) {
-            this.pet.set_scale(1, 1);
-            this._startBreathing();
-        }
+        this.sleepingActor.show();
+        this._startSleepingBreathing();
 
         this.sleepScheduler.startSleeping();
+    }
+
+    _startSleepingBreathing() {
+        if (!this.settings.enable_animations || this.sleepingBreathing)
+            return;
+
+        this.sleepingBreathing = new Clutter.Timeline({
+            actor: this.sleepingActor,
+            duration: 5000,
+            repeat_count: -1,
+        });
+        this.sleepingBreathingFrameId = this.sleepingBreathing.connect(
+            'new-frame',
+            timeline => {
+                const progress = timeline.get_progress();
+                const breath = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
+
+                this.sleepingActor.set_scale(1, 1 + breath * 0.03);
+            }
+        );
+        this.sleepingBreathing.start();
+    }
+
+    _stopSleepingBreathing() {
+        if (!this.sleepingBreathing)
+            return;
+
+        if (this.sleepingBreathingFrameId)
+            this.sleepingBreathing.disconnect(this.sleepingBreathingFrameId);
+
+        this.sleepingBreathing.stop();
+        this.sleepingBreathing = null;
+        this.sleepingBreathingFrameId = 0;
+        this.sleepingActor.set_scale(1, 1);
     }
 
     _onAnimationsChanged() {
@@ -309,9 +354,11 @@ export default class BubooExtension extends Extension {
     }
 
     _enterIdle() {
+        this._stopSleepingBreathing();
         this._stopWalkingMovement();
         this.walking.stop();
         this._stopIdleAnimations();
+        this.sleepingActor.hide();
         this.walking.actor.hide();
         this.pet.show();
         this.pet.set_scale(1, 1);
@@ -390,7 +437,7 @@ export default class BubooExtension extends Extension {
         this._startHeadTilting();
     }
 
-    _stopIdleAnimations(stopBreathing = true) {
+    _stopIdleAnimations() {
         if (this.blinkTimerId)
             GLib.source_remove(this.blinkTimerId);
         if (this.blinkCloseTimerId)
@@ -405,7 +452,7 @@ export default class BubooExtension extends Extension {
         this.tailWagTimerId = 0;
         this.headTiltTimerId = 0;
 
-        if (stopBreathing && this.breathing) {
+        if (this.breathing) {
             if (this.breathingFrameId)
                 this.breathing.disconnect(this.breathingFrameId);
             this.breathing.stop();
@@ -660,6 +707,7 @@ export default class BubooExtension extends Extension {
 
         this._stopIdleTimer();
         this._stopIdleAnimations();
+        this._stopSleepingBreathing();
         this._stopWalkingMovement();
         if (this.walking)
             this.walking.stop();
@@ -686,6 +734,7 @@ export default class BubooExtension extends Extension {
             this.container.destroy();
             this.container = null;
             this.pet = null;
+            this.sleepingActor = null;
             this.tail = null;
             this.torso = null;
             this.head = null;
