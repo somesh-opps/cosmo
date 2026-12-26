@@ -6,6 +6,7 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
 import {SleepScheduler} from './src/sleep.js';
+import {SleepEffects} from './src/sleep-effects.js';
 import {WalkingAnimation} from './src/walking.js';
 
 const SIZE = 96;
@@ -126,6 +127,7 @@ export default class BubooExtension extends Extension {
         this.container.add_child(this.pet);
         this.container.add_child(this.walking.actor);
         this.container.add_child(this.sleepingActor);
+        this.sleepEffects = new SleepEffects(this.container);
 
         const layout = Main.layoutManager;
 
@@ -216,6 +218,7 @@ export default class BubooExtension extends Extension {
         this.walking.actor.hide();
         this.sleepingActor.show();
         this._startSleepingBreathing();
+        this.sleepEffects.start();
 
         this.sleepScheduler.startSleeping();
     }
@@ -354,6 +357,7 @@ export default class BubooExtension extends Extension {
     }
 
     _enterIdle() {
+        this.sleepEffects.stop();
         this._stopSleepingBreathing();
         this._stopWalkingMovement();
         this.walking.stop();
@@ -704,6 +708,10 @@ export default class BubooExtension extends Extension {
             this.sleepScheduler = null;
         }
         this.sleepPending = false;
+        if (this.sleepEffects) {
+            this.sleepEffects.destroy();
+            this.sleepEffects = null;
+        }
 
         this._stopIdleTimer();
         this._stopIdleAnimations();
