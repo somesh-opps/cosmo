@@ -287,6 +287,8 @@ export default class BubooExtension extends Extension {
             this._startTransition(this.head, 300, null, () => {
                 this.head.set_gicon(this.openEyesIcon);
                 this._enterIdle();
+                if (this.settings.enable_animations)
+                    this.sleepScheduler.start();
             });
         });
     }

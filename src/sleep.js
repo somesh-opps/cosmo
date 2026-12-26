@@ -1,7 +1,9 @@
 import GLib from 'gi://GLib';
 
-const SLEEP_DELAY = 25000;
-const SLEEP_DURATION = 15000;
+const MIN_AWAKE_DURATION = 3 * 60 * 1000;
+const MAX_AWAKE_DURATION = 6 * 60 * 1000;
+const MIN_SLEEP_DURATION = 1 * 60 * 1000;
+const MAX_SLEEP_DURATION = 3 * 60 * 1000;
 
 export class SleepScheduler {
     constructor(onSleepRequested, onWake) {
@@ -25,11 +27,10 @@ export class SleepScheduler {
         this.stop();
         this._wakeTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
-            SLEEP_DURATION,
+            this._randomDuration(MIN_SLEEP_DURATION, MAX_SLEEP_DURATION),
             () => {
                 this._wakeTimerId = 0;
                 this._onWake();
-                this._scheduleSleep();
                 return GLib.SOURCE_REMOVE;
             }
         );
@@ -54,12 +55,16 @@ export class SleepScheduler {
     _scheduleSleep() {
         this._sleepTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
-            SLEEP_DELAY,
+            this._randomDuration(MIN_AWAKE_DURATION, MAX_AWAKE_DURATION),
             () => {
                 this._sleepTimerId = 0;
                 this._onSleepRequested();
                 return GLib.SOURCE_REMOVE;
             }
         );
+    }
+
+    _randomDuration(minimum, maximum) {
+        return minimum + Math.floor(Math.random() * (maximum - minimum + 1));
     }
 }
