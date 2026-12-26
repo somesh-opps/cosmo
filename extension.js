@@ -32,6 +32,9 @@ export default class BubooExtension extends Extension {
         this.headTiltingCompletedId = 0;
         this.sleepingBreathing = null;
         this.sleepingBreathingFrameId = 0;
+        this.transitionTimeline = null;
+        this.transitionFrameId = 0;
+        this.transitionCompletedId = 0;
 
         this.behaviorManager = new BehaviorManager((newState, previousState) => {
             this._onStateChanged(newState, previousState);
@@ -178,7 +181,11 @@ export default class BubooExtension extends Extension {
             this.walking.start();
             this._startWalkingMovement(destination);
         } else if (newState === PetState.IDLE) {
-            if (this.sleepPending && this.settings.enable_animations) {
+            if (!this.settings.enable_animations) {
+                this._enterIdle();
+            } else if (previousState === PetState.SLEEPING) {
+                this._startWakingTransition();
+            } else if (this.sleepPending) {
                 this.sleepPending = false;
                 this.behaviorManager.setState(PetState.SLEEPING);
             } else {
@@ -214,13 +221,130 @@ export default class BubooExtension extends Extension {
         this._stopWalkingMovement();
         this.walking.stop();
         this._stopIdleAnimations();
-        this.pet.hide();
+        this.sleepEffects.stop();
+        this._stopSleepingBreathing();
+        this.pet.show();
+        this.pet.opacity = 255;
+        this.sleepingActor.hide();
+        this.sleepingActor.opacity = 255;
         this.walking.actor.hide();
-        this.sleepingActor.show();
-        this._startSleepingBreathing();
-        this.sleepEffects.start();
+        this.head.set_gicon(this.blinkIcon);
+        this.head.set_position(0, 0);
+        this._startTransition(this.head, 600, progress => {
+            const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
+            this.head.rotation_angle_z = easedProgress * 5;
+            this.head.set_position(0, easedProgress * 4);
+        }, () => this._startSleepPoseTransition());
+    }
 
-        this.sleepScheduler.startSleeping();
+    _startSleepPoseTransition() {
+        if (this.behaviorManager.currentState !== PetState.SLEEPING ||
+            !this.settings.enable_animations)
+            return;
+
+        this.sleepingActor.opacity = 0;
+        this.sleepingActor.show();
+        this._startTransition(this.container, 400, progress => {
+            if (progress < 0.5) {
+                const fadeOut = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
+                this.pet.opacity = Math.round(255 * (1 - fadeOut));
+            } else {
+                this.pet.hide();
+                this.sleepingActor.show();
+                const fadeIn = (
+                    1 - Math.cos((progress - 0.5) * 2 * Math.PI)
+                ) / 2;
+                this.sleepingActor.opacity = Math.round(255 * fadeIn);
+            }
+        }, () => {
+            this.pet.hide();
+            this.pet.opacity = 255;
+            this.sleepingActor.show();
+            this.sleepingActor.opacity = 255;
+            this._startSleepingBreathing();
+            this.sleepEffects.start();
+            this.sleepScheduler.startSleeping();
+        });
+    }
+
+    _startWakingTransition() {
+        this.sleepEffects.stop();
+        this._stopSleepingBreathing();
+        this.head.set_gicon(this.blinkIcon);
+        this.head.set_position(0, 4);
+        this.head.rotation_angle_z = 5;
+        this.pet.opacity = 0;
+        this.pet.show();
+        this.sleepingActor.opacity = 255;
+        this.sleepingActor.show();
+        this.walking.actor.hide();
+
+        this._startTransition(this.container, 400, progress => {
+            const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
+            this.head.set_position(0, 4 * (1 - easedProgress));
+            this.head.rotation_angle_z = 5 * (1 - easedProgress);
+            if (progress < 0.5) {
+                const fadeOut = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
+                this.sleepingActor.opacity = Math.round(
+                    255 * (1 - fadeOut)
+                );
+            } else {
+                this.sleepingActor.hide();
+                this.pet.show();
+                const fadeIn = (
+                    1 - Math.cos((progress - 0.5) * 2 * Math.PI)
+                ) / 2;
+                this.pet.opacity = Math.round(255 * fadeIn);
+            }
+        }, () => {
+            this.sleepingActor.hide();
+            this.sleepingActor.opacity = 255;
+            this.pet.show();
+            this.pet.opacity = 255;
+            this._startTransition(this.head, 300, null, () => {
+                this.head.set_gicon(this.openEyesIcon);
+                this._enterIdle();
+            });
+        });
+    }
+
+    _startTransition(actor, duration, onFrame, onCompleted) {
+        this._stopTransition();
+        this.transitionTimeline = new Clutter.Timeline({
+            actor,
+            duration,
+            repeat_count: 0,
+        });
+
+        if (onFrame) {
+            this.transitionFrameId = this.transitionTimeline.connect(
+                'new-frame',
+                timeline => onFrame(timeline.get_progress())
+            );
+        }
+        this.transitionCompletedId = this.transitionTimeline.connect(
+            'completed',
+            () => {
+                this._stopTransition();
+                onCompleted();
+            }
+        );
+        this.transitionTimeline.start();
+    }
+
+    _stopTransition() {
+        if (!this.transitionTimeline)
+            return;
+
+        if (this.transitionFrameId)
+            this.transitionTimeline.disconnect(this.transitionFrameId);
+        if (this.transitionCompletedId)
+            this.transitionTimeline.disconnect(this.transitionCompletedId);
+
+        this.transitionTimeline.stop();
+        this.transitionTimeline = null;
+        this.transitionFrameId = 0;
+        this.transitionCompletedId = 0;
     }
 
     _startSleepingBreathing() {
@@ -268,6 +392,9 @@ export default class BubooExtension extends Extension {
 
         this.sleepPending = false;
         this.sleepScheduler.stop();
+        this._stopTransition();
+        this.sleepEffects.stop();
+        this._stopSleepingBreathing();
         this._stopIdleTimer();
         this._stopIdleAnimations();
         this._stopWalkingMovement();
@@ -357,17 +484,21 @@ export default class BubooExtension extends Extension {
     }
 
     _enterIdle() {
+        this._stopTransition();
         this.sleepEffects.stop();
         this._stopSleepingBreathing();
         this._stopWalkingMovement();
         this.walking.stop();
         this._stopIdleAnimations();
         this.sleepingActor.hide();
+        this.sleepingActor.opacity = 255;
         this.walking.actor.hide();
         this.pet.show();
+        this.pet.opacity = 255;
         this.pet.set_scale(1, 1);
         this.tail.rotation_angle_z = 0;
         this.head.rotation_angle_z = 0;
+        this.head.set_position(0, 0);
         this.head.set_gicon(this.openEyesIcon);
         this._startIdleAnimations();
         this._scheduleNextWalk();
@@ -708,6 +839,7 @@ export default class BubooExtension extends Extension {
             this.sleepScheduler = null;
         }
         this.sleepPending = false;
+        this._stopTransition();
         if (this.sleepEffects) {
             this.sleepEffects.destroy();
             this.sleepEffects = null;

@@ -9,9 +9,9 @@ const FLOAT_X = 8;
 const FLOAT_Y = 24;
 
 const LETTERS = [
-    {fontSize: 10, x: 49, y: 8},
-    {fontSize: 13, x: 56, y: 12},
-    {fontSize: 16, x: 63, y: 16},
+    {fontSize: 12, x: 49, y: 8},
+    {fontSize: 16, x: 56, y: 12},
+    {fontSize: 20, x: 63, y: 16},
 ];
 
 export class SleepEffects {
@@ -23,7 +23,11 @@ export class SleepEffects {
         this._letters = LETTERS.map(({fontSize, x, y}) => {
             const actor = new St.Label({
                 text: 'Z',
-                style: `font-size: ${fontSize}px; color: white; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);`,
+                style: [
+                    `font-size: ${fontSize}px;`,
+                    'font-weight: bold; color: white;',
+                    'text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);',
+                ].join(' '),
                 reactive: false,
             });
             actor.set_position(x, y);
