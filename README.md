@@ -4,9 +4,9 @@
 
 # Buboo
 
-Buboo is a little desktop puppy for GNOME Shell. He wanders along the bottom of your screen, takes randomized naps, and occasionally tilts his head or wags his tail. You can click through him to keep working.
+Buboo is a little desktop puppy for GNOME Shell. He wanders along the bottom of your screen, takes randomized naps, and occasionally tilts his head or wags his tail.
 
-**v0.4.0 · Sweet Dreams** · GNOME Shell 51 · Tested on Arch Linux with Wayland
+**v0.5.0 · Puppy Love** · GNOME Shell 51 · Tested on Arch Linux with Wayland
 
 ## Meet Buboo
 
@@ -14,14 +14,20 @@ Buboo starts near the bottom-right corner of your primary monitor. Give him **8�
 
 While he's resting, watch for a double blink. Buboo automatically takes a nap after being awake for a random **3–6 minutes**. He sleeps for a random **1–3 minutes**, with gentle breathing and floating **Zzz** effects, then wakes and resumes wandering. If you turn off animations in GNOME, Buboo sits still until you turn them back on.
 
+## Interacting with Buboo
+
+- Click Buboo while he's sitting to pet him. He closes his eyes, wags his tail, and floating hearts appear.
+- Click him while he's sleeping to gently wake him.
+- Click him while he's walking to display floating hearts.
+
 ## Install
 
 1. Check your GNOME Shell version with `gnome-shell --version`. This release targets GNOME Shell 51.
-2. Open [Buboo releases](https://github.com/somesh-opps/buboo/releases) and download **buboo-v0.4.0.zip** from the **Sweet Dreams** assets. Choose the extension ZIP instead of GitHub's automatically generated source archive.
+2. Open [Buboo releases](https://github.com/somesh-opps/buboo/releases) and download **buboo-v0.5.0.zip** from the **Puppy Love** assets. Choose the extension ZIP instead of GitHub's automatically generated source archive.
 3. Run the following command as your regular user.
 
 ```bash
-gnome-extensions install ~/Downloads/buboo-v0.4.0.zip
+gnome-extensions install ~/Downloads/buboo-v0.5.0.zip
 ```
 
 Save your work, log out of GNOME, and log back in. Then enable Buboo.
@@ -59,7 +65,7 @@ gnome-extensions uninstall buboo@somesh.local
 
 ## What's next
 
-Petting and play are planned for a future release.
+More play interactions are planned for a future release.
 
 ## License
 
