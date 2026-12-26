@@ -50,6 +50,15 @@ export class WalkingAnimation {
         this.actor.scale_x = mirrored ? -1 : 1;
     }
 
+    setSpeed(multiplier) {
+        if (!Number.isFinite(multiplier) || multiplier <= 0)
+            throw new RangeError('Walking speed multiplier must be positive');
+
+        this.timeline.set_duration(
+            Math.round(FRAME_DURATION * this.frames.length / multiplier)
+        );
+    }
+
     start() {
         this.timeline.start();
     }

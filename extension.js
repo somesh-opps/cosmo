@@ -15,12 +15,16 @@ import {WalkingAnimation} from './src/walking.js';
 
 const SIZE = 96;
 const BALL_SIZE = 24;
-const BALL_LINGER_DURATION = 3000;
+const MIN_CHASE_DELAY = 300;
+const MAX_CHASE_DELAY = 500;
+const FETCH_DURATION = 3000;
+const BALL_CLEARANCE = 4;
 const RIGHT = 30;
 const BOTTOM = 100;
 const MIN_WALK_DISTANCE = 150;
 const MAX_WALK_DISTANCE = 500;
 const WALK_SPEED = 45;
+const CHASE_SPEED = 180;
 const MIN_IDLE_DURATION = 8000;
 const MAX_IDLE_DURATION = 20000;
 const SLEEP_POSE_SCALE_Y = 0.75;
@@ -31,7 +35,8 @@ export default class BubooExtension extends Extension {
         this.movementFrameId = 0;
         this.movementCompletedId = 0;
         this.idleTimerId = 0;
-        this.ballLingerTimerId = 0;
+        this.chaseDelayTimerId = 0;
+        this.fetchTimerId = 0;
         this.ballInUse = false;
         this.aiming = null;
         this.sleepPending = false;
@@ -267,6 +272,10 @@ export default class BubooExtension extends Extension {
             this.walking.setMirrored(destination.direction < 0);
             this.walking.start();
             this._startWalkingMovement(destination);
+        } else if (newState === PetState.CHASING) {
+            this._startChasing();
+        } else if (newState === PetState.FETCHING) {
+            this._startFetching();
         } else if (newState === PetState.IDLE) {
             if (!this.settings.enable_animations) {
                 this._enterIdle();
@@ -346,6 +355,7 @@ export default class BubooExtension extends Extension {
         this._stopIdleTimer();
         this._stopWalkingMovement();
         this.walking.stop();
+        this.walking.setSpeed(1);
         this._stopIdleAnimations();
         this.sleepEffects.stop();
         this.heartEffects.stop();
@@ -578,20 +588,24 @@ export default class BubooExtension extends Extension {
         };
     }
 
-    _startWalkingMovement(destination) {
+    _startWalkingMovement(
+        destination,
+        speed = WALK_SPEED,
+        completedState = PetState.IDLE
+    ) {
         const startX = this.container.get_x();
         const startY = this.container.get_y();
         const distance = Math.abs(destination.x - startX);
 
         if (distance === 0) {
             this.container.set_position(destination.x, destination.y);
-            this.behaviorManager.setState(PetState.IDLE);
+            this.behaviorManager.setState(completedState);
             return;
         }
 
         this.movement = new Clutter.Timeline({
             actor: this.container,
-            duration: Math.round(distance / WALK_SPEED * 1000),
+            duration: Math.round(distance / speed * 1000),
             repeat_count: 0,
         });
         this.movementFrameId = this.movement.connect('new-frame', timeline => {
@@ -603,7 +617,7 @@ export default class BubooExtension extends Extension {
         });
         this.movementCompletedId = this.movement.connect('completed', () => {
             this.container.set_position(destination.x, destination.y);
-            this.behaviorManager.setState(PetState.IDLE);
+            this.behaviorManager.setState(completedState);
         });
         this.movement.start();
     }
@@ -614,6 +628,7 @@ export default class BubooExtension extends Extension {
         this._stopSleepingBreathing();
         this._stopWalkingMovement();
         this.walking.stop();
+        this.walking.setSpeed(1);
         this._stopIdleAnimations();
         this.sleepingActor.hide();
         this.walking.actor.hide();
@@ -689,7 +704,9 @@ export default class BubooExtension extends Extension {
         this._stopWalkingMovement();
         this.place();
 
-        if (this.behaviorManager.currentState === PetState.WALKING) {
+        if (this.behaviorManager.currentState === PetState.WALKING ||
+            this.behaviorManager.currentState === PetState.CHASING ||
+            this.behaviorManager.currentState === PetState.FETCHING) {
             this.behaviorManager.setState(PetState.IDLE);
         } else if (this.behaviorManager.currentState === PetState.IDLE) {
             if (this.sleepPending && !this.pettingActive &&
@@ -773,42 +790,127 @@ export default class BubooExtension extends Extension {
     }
 
     _onBallLanded() {
-        if (!this.ballInUse || !this.settings.enable_animations)
+        if (!this.ballInUse || !this.settings.enable_animations ||
+            this.chaseDelayTimerId)
             return;
 
-        this.ballLingerTimerId = GLib.timeout_add(
+        const delay = MIN_CHASE_DELAY + Math.floor(
+            Math.random() * (MAX_CHASE_DELAY - MIN_CHASE_DELAY + 1)
+        );
+        this.chaseDelayTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
-            BALL_LINGER_DURATION,
+            delay,
             () => {
-                this.ballLingerTimerId = 0;
-                this._finishBallThrow();
+                this.chaseDelayTimerId = 0;
+                if (!this.ballInUse ||
+                    this.behaviorManager.currentState !== PetState.IDLE ||
+                    !this.settings.enable_animations)
+                    return GLib.SOURCE_REMOVE;
+
+                this.behaviorManager.setState(PetState.CHASING);
                 return GLib.SOURCE_REMOVE;
             }
         );
     }
 
-    _finishBallThrow() {
-        this._cancelBallThrow();
+    _startChasing() {
+        this._stopIdleTimer();
+        this._stopIdleAnimations();
+        this._stopWalkingMovement();
+        this.walking.stop();
 
-        if (this.behaviorManager.currentState !== PetState.IDLE ||
-            !this.settings.enable_animations)
+        if (!this.settings.enable_animations || !this.ballInUse ||
+            !this.ball.actor.visible) {
+            this._cancelBallThrow();
+            this.behaviorManager.setState(PetState.IDLE);
             return;
-
-        if (this.sleepPending && !this.pettingActive) {
-            this.sleepPending = false;
-            this.behaviorManager.setState(PetState.SLEEPING);
-        } else if (!this.pettingActive) {
-            this._scheduleNextWalk();
         }
+
+        const destination = this._getBallChaseDestination();
+        if (!destination) {
+            this.behaviorManager.setState(PetState.FETCHING);
+            return;
+        }
+
+        this.pet.hide();
+        this.walking.actor.show();
+        this.walking.setSpeed(2);
+        this.walking.setMirrored(destination.direction < 0);
+        this.walking.start();
+        this._startWalkingMovement(
+            destination,
+            CHASE_SPEED,
+            PetState.FETCHING
+        );
+    }
+
+    _getBallChaseDestination() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return null;
+
+        const puppyX = this.container.get_x();
+        const ballX = this.ball.actor.get_x();
+        const ballCenter = ballX + BALL_SIZE / 2;
+        const direction = ballCenter < puppyX + SIZE / 2 ? -1 : 1;
+        const destinationX = direction < 0
+            ? ballX + BALL_SIZE + BALL_CLEARANCE
+            : ballX - SIZE - BALL_CLEARANCE;
+        const minX = monitor.x;
+        const maxX = Math.max(minX, monitor.x + monitor.width - SIZE);
+
+        return {
+            x: Math.max(minX, Math.min(maxX, destinationX)),
+            y: this.container.get_y(),
+            direction,
+        };
+    }
+
+    _startFetching() {
+        this._stopIdleTimer();
+        this._stopWalkingMovement();
+        this.walking.stop();
+        this.walking.setSpeed(1);
+        this.walking.actor.hide();
+        this.sleepingActor.hide();
+        this.pet.show();
+        this.pet.set_scale(1, 1);
+        this._stopIdleAnimations();
+
+        if (!this.ballInUse || !this.settings.enable_animations) {
+            this._cancelBallThrow();
+            this.behaviorManager.setState(PetState.IDLE);
+            return;
+        }
+
+        this.fetchTimerId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            FETCH_DURATION,
+            () => {
+                this.fetchTimerId = 0;
+                if (this.behaviorManager.currentState !== PetState.FETCHING ||
+                    !this.ballInUse)
+                    return GLib.SOURCE_REMOVE;
+
+                this._cancelBallThrow();
+                this.behaviorManager.setState(PetState.IDLE);
+                return GLib.SOURCE_REMOVE;
+            }
+        );
     }
 
     _cancelBallThrow() {
-        if (this.ballLingerTimerId)
-            GLib.source_remove(this.ballLingerTimerId);
-        this.ballLingerTimerId = 0;
+        if (this.chaseDelayTimerId)
+            GLib.source_remove(this.chaseDelayTimerId);
+        if (this.fetchTimerId)
+            GLib.source_remove(this.fetchTimerId);
+        this.chaseDelayTimerId = 0;
+        this.fetchTimerId = 0;
         this.ballInUse = false;
         if (this.ball)
             this.ball.stop();
+        if (this.walking)
+            this.walking.setSpeed(1);
     }
 
     _startIdleAnimations() {
