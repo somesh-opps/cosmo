@@ -4,68 +4,92 @@
 
 # Buboo
 
-Buboo is a little desktop puppy for GNOME Shell. He wanders along the bottom of your screen, takes randomized naps, and occasionally tilts his head or wags his tail.
+**v1.0.0 · A New Friend** · GNOME Shell 51 · Tested on Arch Linux with Wayland
 
-**v0.5.0 · Puppy Love** · GNOME Shell 51 · Tested on Arch Linux with Wayland
+Meet Buboo, an interactive desktop puppy for GNOME Shell. He adds a little life to the bottom of your screen, greeting you with curious movements and keeping himself busy with walks, naps, pets, and a favorite game of fetch.
 
-## Meet Buboo
+## Features
 
-Buboo starts near the bottom-right corner of your primary monitor. Give him **8–20 seconds** and he'll set off on his first walk. He picks a direction and distance for each trip, turns to face the way he's going, and sits wherever he stops.
+- 🐾 Natural breathing and blinking
+- 🐕 Tail wagging and curious head tilts
+- 🚶 Autonomous walking around the bottom of the primary monitor
+- 😴 Sleeping and waking on his own
+- 💭 Floating Zzz effects while he sleeps
+- ❤️ Interactive petting with floating hearts
+- 🎯 Manual ball aiming and throwing
+- 🎾 Ball bouncing and rolling with physics
+- 🐶 Chasing and picking up the ball
+- 🎒 Carrying the ball back
+- 🎉 Dropping the ball and celebrating
+- ⚙️ Respect for GNOME's animation preference
 
-While he's resting, watch for a double blink. Buboo automatically takes a nap after being awake for a random **3–6 minutes**. He sleeps for a random **1–3 minutes**, with gentle breathing and floating **Zzz** effects, then wakes and resumes wandering. If you turn off animations in GNOME, Buboo sits still until you turn them back on.
+## Controls
 
-## Interacting with Buboo
+| Action | Control |
+| --- | --- |
+| Pet Buboo | Left-click while he is sitting |
+| Wake Buboo | Left-click while he is sleeping |
+| Show hearts | Left-click while he is walking |
+| Aim and throw the ball | Right-click while he is idle, move the pointer, then left-click to throw |
+| Cancel ball aiming | Right-click or press <kbd>Esc</kbd> while aiming |
 
-- Click Buboo while he's sitting to pet him. He closes his eyes, wags his tail, and floating hearts appear.
-- Click him while he's sleeping to gently wake him.
-- Click him while he's walking to display floating hearts.
+## Installation
 
-## Install
-
-1. Check your GNOME Shell version with `gnome-shell --version`. This release targets GNOME Shell 51.
-2. Open [Buboo releases](https://github.com/somesh-opps/buboo/releases) and download **buboo-v0.5.0.zip** from the **Puppy Love** assets. Choose the extension ZIP instead of GitHub's automatically generated source archive.
-3. Run the following command as your regular user.
+1. Check GNOME Shell with `gnome-shell --version`. This stable release is compatible with **GNOME Shell 51**.
+2. Open [Buboo releases](https://github.com/somesh-opps/buboo/releases) and download **`buboo-v1.0.0.zip`**.
+3. Install it from a terminal:
 
 ```bash
-gnome-extensions install ~/Downloads/buboo-v0.5.0.zip
+gnome-extensions install ~/Downloads/buboo-v1.0.0.zip
 ```
 
-Save your work, log out of GNOME, and log back in. Then enable Buboo.
+Log out of GNOME and log back in, then enable Buboo:
 
 ```bash
 gnome-extensions enable buboo@somesh.local
 ```
 
-If Buboo doesn't appear, run `gnome-extensions info buboo@somesh.local` and check that the state is `ACTIVE`. If he's sitting still, check GNOME's animation setting and give him up to 20 seconds to start walking.
-
-## Build the ZIP from source
-
-From the repository root, run the following command to package the latest committed version. Uncommitted edits are excluded.
+You can verify the result with:
 
 ```bash
-git archive --format=zip --output="$HOME/Downloads/buboo-local.zip" HEAD \
-  extension.js metadata.json src assets LICENSE
+gnome-extensions info buboo@somesh.local
 ```
 
-Follow the installation steps above using `buboo-local.zip` as the filename.
+## Upgrading
 
-## Disable or remove Buboo
+To upgrade, download **`buboo-v1.0.0.zip`** and install it with the force option:
 
-To hide Buboo until you enable him again, run
+```bash
+gnome-extensions install --force ~/Downloads/buboo-v1.0.0.zip
+```
+
+Log out and back in if GNOME requires it, then confirm that Buboo is enabled.
+
+## Disabling
+
+Temporarily hide Buboo until you enable him again:
 
 ```bash
 gnome-extensions disable buboo@somesh.local
 ```
 
-To uninstall the extension, run
+## Uninstalling
+
+Remove Buboo completely:
 
 ```bash
 gnome-extensions uninstall buboo@somesh.local
 ```
 
-## What's next
+## Compatibility
 
-More play interactions are planned for a future release.
+Buboo is designed for **GNOME Shell 51** and has been tested on **Arch Linux with Wayland**.
+
+If GNOME's animation preference is disabled, Buboo remains still until animations are enabled again.
+
+## Roadmap
+
+Future releases may add more customization, additional pet interactions, and further animation improvements.
 
 ## License
 
