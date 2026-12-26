@@ -36,6 +36,12 @@ export class SleepScheduler {
         );
     }
 
+    cancelSleepTimer() {
+        if (this._wakeTimerId)
+            GLib.source_remove(this._wakeTimerId);
+        this._wakeTimerId = 0;
+    }
+
     stop() {
         if (this._sleepTimerId)
             GLib.source_remove(this._sleepTimerId);

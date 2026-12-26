@@ -29,6 +29,8 @@ export default class BubooExtension extends Extension {
         this.idleTimerId = 0;
         this.sleepPending = false;
         this.pettingActive = false;
+        this.wakeInProgress = false;
+        this.wakeReactionPending = false;
         this.breathingFrameId = 0;
         this.tailWaggingFrameId = 0;
         this.tailWaggingCompletedId = 0;
@@ -150,12 +152,22 @@ export default class BubooExtension extends Extension {
                 if (event.get_button() !== Clutter.BUTTON_PRIMARY)
                     return Clutter.EVENT_PROPAGATE;
 
-                console.log('Buboo: clicked');
-                this.heartEffects.spawn(
-                    this.container.get_x(),
-                    this.container.get_y(),
-                    this.walking.actor.scale_x < 0 ? -1 : 1
-                );
+                if (this.wakeInProgress)
+                    return Clutter.EVENT_STOP;
+
+                if (this.behaviorManager.currentState === PetState.SLEEPING) {
+                    if (!this.sleepingActor.visible)
+                        return Clutter.EVENT_STOP;
+
+                    this.wakeInProgress = true;
+                    this.wakeReactionPending = true;
+                    this.sleepEffects.stop();
+                    this.sleepScheduler.cancelSleepTimer();
+                    this._wakeFromSleep();
+                    return Clutter.EVENT_STOP;
+                }
+
+                this._spawnClickHearts();
                 this._startPettingReaction();
                 return Clutter.EVENT_STOP;
             }
@@ -253,6 +265,14 @@ export default class BubooExtension extends Extension {
         this.pettingActive = this.pettingReaction.start();
     }
 
+    _spawnClickHearts() {
+        this.heartEffects.spawn(
+            this.container.get_x(),
+            this.container.get_y(),
+            this.walking.actor.scale_x < 0 ? -1 : 1
+        );
+    }
+
     _onPettingComplete() {
         this.pettingActive = false;
         if (this.behaviorManager.currentState !== PetState.IDLE ||
@@ -319,6 +339,7 @@ export default class BubooExtension extends Extension {
     }
 
     _startWakingTransition() {
+        this.wakeInProgress = true;
         this.sleepEffects.stop();
         this._stopSleepingBreathing();
         this.head.set_gicon(this.blinkIcon);
@@ -347,6 +368,12 @@ export default class BubooExtension extends Extension {
                 this._enterIdle();
                 if (this.settings.enable_animations)
                     this.sleepScheduler.start();
+                this.wakeInProgress = false;
+                if (this.wakeReactionPending && this.settings.enable_animations) {
+                    this.wakeReactionPending = false;
+                    this._spawnClickHearts();
+                    this._startPettingReaction();
+                }
             });
         });
     }
@@ -436,6 +463,8 @@ export default class BubooExtension extends Extension {
         this.sleepPending = false;
         this.pettingActive = false;
         this.pettingReaction.stop();
+        this.wakeInProgress = false;
+        this.wakeReactionPending = false;
         this.sleepScheduler.stop();
         this._stopTransition();
         this.sleepEffects.stop();
@@ -886,6 +915,8 @@ export default class BubooExtension extends Extension {
             this.sleepScheduler = null;
         }
         this.sleepPending = false;
+        this.wakeInProgress = false;
+        this.wakeReactionPending = false;
         this._stopTransition();
         if (this.sleepEffects) {
             this.sleepEffects.destroy();
