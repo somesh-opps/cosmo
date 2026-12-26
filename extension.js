@@ -17,6 +17,7 @@ const MAX_WALK_DISTANCE = 500;
 const WALK_SPEED = 45;
 const MIN_IDLE_DURATION = 8000;
 const MAX_IDLE_DURATION = 20000;
+const SLEEP_POSE_SCALE_Y = 0.75;
 
 export default class BubooExtension extends Extension {
     enable() {
@@ -223,10 +224,11 @@ export default class BubooExtension extends Extension {
         this._stopIdleAnimations();
         this.sleepEffects.stop();
         this._stopSleepingBreathing();
+        this.pet.set_pivot_point(0.5, 1.0);
+        this.pet.set_scale(1, 1);
         this.pet.show();
-        this.pet.opacity = 255;
         this.sleepingActor.hide();
-        this.sleepingActor.opacity = 255;
+        this.sleepingActor.set_scale(1, 1);
         this.walking.actor.hide();
         this.head.set_gicon(this.blinkIcon);
         this.head.set_position(0, 0);
@@ -242,25 +244,16 @@ export default class BubooExtension extends Extension {
             !this.settings.enable_animations)
             return;
 
-        this.sleepingActor.opacity = 0;
-        this.sleepingActor.show();
         this._startTransition(this.container, 400, progress => {
-            if (progress < 0.5) {
-                const fadeOut = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
-                this.pet.opacity = Math.round(255 * (1 - fadeOut));
-            } else {
-                this.pet.hide();
-                this.sleepingActor.show();
-                const fadeIn = (
-                    1 - Math.cos((progress - 0.5) * 2 * Math.PI)
-                ) / 2;
-                this.sleepingActor.opacity = Math.round(255 * fadeIn);
-            }
+            const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
+            this.pet.set_scale(
+                1,
+                1 - (1 - SLEEP_POSE_SCALE_Y) * easedProgress
+            );
         }, () => {
+            this.pet.set_scale(1, SLEEP_POSE_SCALE_Y);
             this.pet.hide();
-            this.pet.opacity = 255;
             this.sleepingActor.show();
-            this.sleepingActor.opacity = 255;
             this._startSleepingBreathing();
             this.sleepEffects.start();
             this.sleepScheduler.startSleeping();
@@ -273,34 +266,24 @@ export default class BubooExtension extends Extension {
         this.head.set_gicon(this.blinkIcon);
         this.head.set_position(0, 4);
         this.head.rotation_angle_z = 5;
-        this.pet.opacity = 0;
+        this.sleepingActor.hide();
+        this.pet.set_pivot_point(0.5, 1.0);
+        this.pet.set_scale(1, SLEEP_POSE_SCALE_Y);
         this.pet.show();
-        this.sleepingActor.opacity = 255;
-        this.sleepingActor.show();
         this.walking.actor.hide();
 
         this._startTransition(this.container, 400, progress => {
             const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
             this.head.set_position(0, 4 * (1 - easedProgress));
             this.head.rotation_angle_z = 5 * (1 - easedProgress);
-            if (progress < 0.5) {
-                const fadeOut = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
-                this.sleepingActor.opacity = Math.round(
-                    255 * (1 - fadeOut)
-                );
-            } else {
-                this.sleepingActor.hide();
-                this.pet.show();
-                const fadeIn = (
-                    1 - Math.cos((progress - 0.5) * 2 * Math.PI)
-                ) / 2;
-                this.pet.opacity = Math.round(255 * fadeIn);
-            }
+            this.pet.set_scale(
+                1,
+                SLEEP_POSE_SCALE_Y + (1 - SLEEP_POSE_SCALE_Y) * easedProgress
+            );
         }, () => {
             this.sleepingActor.hide();
-            this.sleepingActor.opacity = 255;
             this.pet.show();
-            this.pet.opacity = 255;
+            this.pet.set_scale(1, 1);
             this._startTransition(this.head, 300, null, () => {
                 this.head.set_gicon(this.openEyesIcon);
                 this._enterIdle();
@@ -491,10 +474,9 @@ export default class BubooExtension extends Extension {
         this.walking.stop();
         this._stopIdleAnimations();
         this.sleepingActor.hide();
-        this.sleepingActor.opacity = 255;
         this.walking.actor.hide();
         this.pet.show();
-        this.pet.opacity = 255;
+        this.pet.set_pivot_point(0.5, 1.0);
         this.pet.set_scale(1, 1);
         this.tail.rotation_angle_z = 0;
         this.head.rotation_angle_z = 0;
