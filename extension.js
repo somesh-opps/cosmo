@@ -10,9 +10,15 @@ import {WalkingAnimation} from './src/walking.js';
 const SIZE = 96;
 const RIGHT = 30;
 const BOTTOM = 100;
+const WALK_DISTANCE = 240;
+const WALK_SPEED = 45;
 
 export default class BubooExtension extends Extension {
     enable() {
+        this.movement = null;
+        this.movementFrameId = 0;
+        this.movementCompletedId = 0;
+
         this.behaviorManager = new BehaviorManager((newState, previousState) => {
             this._onStateChanged(newState, previousState);
         });
@@ -98,7 +104,7 @@ export default class BubooExtension extends Extension {
 
         this.monitorId = layout.connect(
             'monitors-changed',
-            () => this.place()
+            () => this._onMonitorsChanged()
         );
 
         this.place();
@@ -112,15 +118,101 @@ export default class BubooExtension extends Extension {
 
         if (newState === PetState.WALKING) {
             this._stopIdleAnimations();
+            const destination = this._getWalkingDestination();
+            if (!destination) {
+                this.behaviorManager.setState(PetState.IDLE);
+                return;
+            }
+
+            if (!St.Settings.get().enable_animations) {
+                this.container.set_position(destination.x, destination.y);
+                this.behaviorManager.setState(PetState.IDLE);
+                return;
+            }
+
             this.pet.hide();
             this.walking.actor.show();
+            this.walking.setMirrored(true);
             this.walking.start();
+            this._startWalkingMovement(destination);
         } else if (newState === PetState.IDLE) {
+            this._stopWalkingMovement();
             this.walking.stop();
             this.walking.actor.hide();
             this.pet.show();
             this._startIdleAnimations();
         }
+    }
+
+    _getWalkingDestination() {
+        const monitor = Main.layoutManager.primaryMonitor;
+        if (!monitor)
+            return null;
+
+        const minX = monitor.x + RIGHT;
+        const maxX = Math.max(
+            minX,
+            monitor.x + monitor.width - SIZE - RIGHT
+        );
+        const startX = this.container.get_x();
+
+        return {
+            x: Math.max(minX, Math.min(maxX, startX - WALK_DISTANCE)),
+            y: this.container.get_y(),
+        };
+    }
+
+    _startWalkingMovement(destination) {
+        const startX = this.container.get_x();
+        const startY = this.container.get_y();
+        const distance = Math.abs(destination.x - startX);
+
+        if (distance === 0) {
+            this.container.set_position(destination.x, destination.y);
+            this.behaviorManager.setState(PetState.IDLE);
+            return;
+        }
+
+        this.movement = new Clutter.Timeline({
+            actor: this.container,
+            duration: Math.round(distance / WALK_SPEED * 1000),
+            repeat_count: 0,
+        });
+        this.movementFrameId = this.movement.connect('new-frame', timeline => {
+            const progress = timeline.get_progress();
+            this.container.set_position(
+                startX + (destination.x - startX) * progress,
+                startY
+            );
+        });
+        this.movementCompletedId = this.movement.connect('completed', () => {
+            this.container.set_position(destination.x, destination.y);
+            this.behaviorManager.setState(PetState.IDLE);
+        });
+        this.movement.start();
+    }
+
+    _stopWalkingMovement() {
+        if (!this.movement)
+            return;
+
+        if (this.movementFrameId)
+            this.movement.disconnect(this.movementFrameId);
+        if (this.movementCompletedId)
+            this.movement.disconnect(this.movementCompletedId);
+
+        this.movementFrameId = 0;
+        this.movementCompletedId = 0;
+        this.movement.stop();
+        this.movement = null;
+    }
+
+    _onMonitorsChanged() {
+        this._stopWalkingMovement();
+        if (this.behaviorManager.currentState === PetState.WALKING)
+            this.behaviorManager.setState(PetState.IDLE);
+
+        this.place();
     }
 
     _startIdleAnimations() {
@@ -371,6 +463,7 @@ export default class BubooExtension extends Extension {
     const layout = Main.layoutManager;
 
     this._stopIdleAnimations();
+    this._stopWalkingMovement();
     if (this.walking)
         this.walking.stop();
 
