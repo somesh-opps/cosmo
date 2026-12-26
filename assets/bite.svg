@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72" viewBox="0 0 72 72">
+  <!-- The missing cap follows the upper lip. -->
+  <defs>
+    <linearGradient id="felt" x2=".35" y2="1">
+      <stop stop-color="#70a600"/><stop offset=".32" stop-color="#c6f705"/>
+      <stop offset=".69" stop-color="#aced02"/><stop offset="1" stop-color="#67a300"/>
+    </linearGradient>
+    <clipPath id="bite"><path d="M0 3 Q29 30 72 9 V72 H0Z"/></clipPath>
+  </defs>
+  <g clip-path="url(#bite)">
+    <circle cx="36" cy="36" r="34" fill="url(#felt)" stroke="#421e0c" stroke-width="3"/>
+    <path d="M4 42 Q18 32 31 51 T51 65 M30 7 Q41 32 68 30" fill="none" stroke="#fffae7" stroke-width="5"/>
+    <path d="M5 8 Q27 33 67 13" fill="none" stroke="#523315" opacity=".32" stroke-width="10"/>
+    <path d="M3 5 Q29 30 69 10" fill="none" stroke="#421e0c" stroke-width="5"/>
+  </g>
+</svg>

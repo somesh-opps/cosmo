@@ -830,6 +830,7 @@ export default class BubooExtension extends Extension {
             return false;
 
         this.ballInUse = true;
+        this.fetchOriginX = this.container.get_x();
         this._stopIdleTimer();
         return true;
     }
@@ -981,7 +982,7 @@ export default class BubooExtension extends Extension {
         this.pet.hide();
         this.sleepingActor.hide();
 
-        if (!this.carrying.start(direction, saved)) {
+        if (!this.carrying.start(direction, saved, this.fetchOriginX)) {
             this._cancelBallThrow();
             this.behaviorManager.setState(PetState.IDLE);
         }
