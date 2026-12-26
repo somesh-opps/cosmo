@@ -124,7 +124,7 @@ export default class BubooExtension extends Extension {
             layout_manager: new Clutter.FixedLayout(),
             width: SIZE,
             height: SIZE,
-            reactive: false,
+            reactive: true,
         });
         this.pet.set_position(0, 0);
         this.walking.actor.set_position(0, 0);
@@ -132,6 +132,16 @@ export default class BubooExtension extends Extension {
         this.container.add_child(this.walking.actor);
         this.container.add_child(this.sleepingActor);
         this.sleepEffects = new SleepEffects(this.container);
+        this.clickId = this.container.connect(
+            'button-press-event',
+            (_actor, event) => {
+                if (event.get_button() !== Clutter.BUTTON_PRIMARY)
+                    return Clutter.EVENT_PROPAGATE;
+
+                console.log('Buboo: clicked');
+                return Clutter.EVENT_STOP;
+            }
+        );
 
         const layout = Main.layoutManager;
 
@@ -854,6 +864,9 @@ export default class BubooExtension extends Extension {
         }
 
         if (this.container) {
+            if (this.clickId)
+                this.container.disconnect(this.clickId);
+            this.clickId = 0;
             layout.removeChrome(this.container);
             this.container.destroy();
             this.container = null;
