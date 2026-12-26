@@ -5,6 +5,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
+import {WalkingAnimation} from './src/walking.js';
 
 const SIZE = 96;
 const RIGHT = 30;
@@ -13,7 +14,7 @@ const BOTTOM = 100;
 export default class BubooExtension extends Extension {
     enable() {
         this.behaviorManager = new BehaviorManager((newState, previousState) => {
-            console.log(`Buboo state changed: ${previousState} -> ${newState}`);
+            this._onStateChanged(newState, previousState);
         });
         console.log(`Buboo state: ${this.behaviorManager.currentState}`);
 
@@ -74,9 +75,23 @@ export default class BubooExtension extends Extension {
         this.pet.add_child(this.torso);
         this.pet.add_child(this.head);
 
+        this.walking = new WalkingAnimation(this.dir);
+        this.walking.actor.hide();
+
+        this.container = new St.Widget({
+            layout_manager: new Clutter.FixedLayout(),
+            width: SIZE,
+            height: SIZE,
+            reactive: false,
+        });
+        this.pet.set_position(0, 0);
+        this.walking.actor.set_position(0, 0);
+        this.container.add_child(this.pet);
+        this.container.add_child(this.walking.actor);
+
         const layout = Main.layoutManager;
 
-        layout.addChrome(this.pet, {
+        layout.addChrome(this.container, {
             affectsStruts: false,
             trackFullscreen: true,
         });
@@ -87,12 +102,67 @@ export default class BubooExtension extends Extension {
         );
 
         this.place();
+        this.behaviorManager.setState(PetState.WALKING);
+
+        console.log('Buboo enabled');
+    }
+
+    _onStateChanged(newState, previousState) {
+        console.log(`Buboo state changed: ${previousState} -> ${newState}`);
+
+        if (newState === PetState.WALKING) {
+            this._stopIdleAnimations();
+            this.pet.hide();
+            this.walking.actor.show();
+            this.walking.start();
+        } else if (newState === PetState.IDLE) {
+            this.walking.stop();
+            this.walking.actor.hide();
+            this.pet.show();
+            this._startIdleAnimations();
+        }
+    }
+
+    _startIdleAnimations() {
         this._startBreathing();
         this._startBlinking();
         this._startTailWagging();
         this._startHeadTilting();
+    }
 
-        console.log('Buboo enabled');
+    _stopIdleAnimations() {
+        if (this.blinkTimerId)
+            GLib.source_remove(this.blinkTimerId);
+        if (this.blinkCloseTimerId)
+            GLib.source_remove(this.blinkCloseTimerId);
+        if (this.tailWagTimerId)
+            GLib.source_remove(this.tailWagTimerId);
+        if (this.headTiltTimerId)
+            GLib.source_remove(this.headTiltTimerId);
+
+        this.blinkTimerId = 0;
+        this.blinkCloseTimerId = 0;
+        this.tailWagTimerId = 0;
+        this.headTiltTimerId = 0;
+
+        if (this.breathing) {
+            this.breathing.stop();
+            this.breathing = null;
+            this.pet.set_scale(1, 1);
+        }
+        if (this.tailWagging) {
+            this.tailWagging.stop();
+            this.tailWagging = null;
+            this.tail.rotation_angle_z = 0;
+        }
+        if (this.headTilting) {
+            this.headTilting.stop();
+            this.headTilting = null;
+            this.head.rotation_angle_z = 0;
+        }
+
+        if (this.head)
+            this.head.set_gicon(this.openEyesIcon);
     }
 
     _startBlinking() {
@@ -291,7 +361,7 @@ export default class BubooExtension extends Extension {
 
         if (!m) return;
 
-        this.pet.set_position(
+        this.container.set_position(
             m.x + m.width - SIZE - RIGHT,
             m.y + m.height - SIZE - BOTTOM
         );
@@ -300,46 +370,31 @@ export default class BubooExtension extends Extension {
     disable() {
     const layout = Main.layoutManager;
 
+    this._stopIdleAnimations();
+    if (this.walking)
+        this.walking.stop();
+
     if (this.behaviorManager) {
         this.behaviorManager.destroy();
         this.behaviorManager = null;
     }
-
-    if (this.blinkTimerId)
-        GLib.source_remove(this.blinkTimerId);
-    if (this.blinkCloseTimerId)
-        GLib.source_remove(this.blinkCloseTimerId);
-    if (this.tailWagTimerId)
-        GLib.source_remove(this.tailWagTimerId);
-    if (this.headTiltTimerId)
-        GLib.source_remove(this.headTiltTimerId);
-
-    this.blinkTimerId = 0;
-    this.blinkCloseTimerId = 0;
-    this.tailWagTimerId = 0;
-    this.headTiltTimerId = 0;
 
     if (this.monitorId)
         layout.disconnect(this.monitorId);
 
     this.monitorId = 0;
 
-    if (this.breathing) {
-        this.breathing.stop();
-        this.breathing = null;
-    }
-    if (this.tailWagging) {
-        this.tailWagging.stop();
-        this.tailWagging = null;
-    }
-    if (this.headTilting) {
-        this.headTilting.stop();
-        this.headTilting = null;
+    if (this.walking) {
+        if (this.container)
+            this.container.remove_child(this.walking.actor);
+        this.walking.destroy();
+        this.walking = null;
     }
 
-    if (this.pet) {
-        layout.removeChrome(this.pet);
-        this.pet.destroy();
+    if (this.container) {
+        layout.removeChrome(this.container);
+        this.container.destroy();
+        this.container = null;
         this.pet = null;
         this.tail = null;
         this.torso = null;
