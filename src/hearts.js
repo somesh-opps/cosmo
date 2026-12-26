@@ -5,14 +5,14 @@ import St from 'gi://St';
 const HEART_COUNT = 3;
 const HEART_STAGGER = 100;
 const BURST_COOLDOWN = 500;
-const MIN_SIZE = 12;
-const MAX_SIZE = 20;
+const MIN_SIZE = 16;
+const MAX_SIZE = 24;
 const MIN_FLOAT_DISTANCE = 40;
 const MAX_FLOAT_DISTANCE = 65;
 const MIN_DURATION = 1000;
 const MAX_DURATION = 1500;
 const MAX_DRIFT = 16;
-const COLORS = ['#ffc0cb', '#e88a9a', '#d94a64'];
+const COLORS = ['#FF4D6D', '#FF758F', '#FFB3C6'];
 
 export class HeartEffects {
     constructor(layoutManager) {
@@ -23,7 +23,7 @@ export class HeartEffects {
         this._destroyed = false;
     }
 
-    spawn(containerX, containerY) {
+    spawn(containerX, containerY, direction) {
         if (this._destroyed || this._onCooldown ||
             !St.Settings.get().enable_animations)
             return;
@@ -45,7 +45,10 @@ export class HeartEffects {
             );
             const actor = new St.Label({
                 text: '♥',
-                style: `font-size: ${size}px; color: ${COLORS[index]};`,
+                style: [
+                    `font-size: ${size}px; color: ${COLORS[index]};`,
+                    'text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);',
+                ].join(' '),
                 reactive: false,
                 can_focus: false,
             });
@@ -55,9 +58,10 @@ export class HeartEffects {
 
             const heart = {
                 actor,
-                x: containerX + 38 + Math.random() * 20,
+                x: containerX + (direction < 0 ? 32 : 52) +
+                    Math.random() * 12,
                 y: containerY - 4,
-                drift: (Math.random() * 2 - 1) * MAX_DRIFT,
+                drift: direction * 6 + (Math.random() * 2 - 1) * 10,
                 distance: MIN_FLOAT_DISTANCE +
                     Math.random() * (MAX_FLOAT_DISTANCE - MIN_FLOAT_DISTANCE),
                 duration: MIN_DURATION +
@@ -103,13 +107,16 @@ export class HeartEffects {
             const progress = timeline.get_progress();
             const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
             const scale = 0.7 + easedProgress * 0.6;
+            const fadeProgress = Math.max(0, (progress - 0.35) / 0.65);
+            const easedFade = fadeProgress * fadeProgress *
+                (3 - 2 * fadeProgress);
 
             heart.actor.set_position(
                 heart.x + heart.drift * easedProgress,
                 heart.y - heart.distance * easedProgress
             );
             heart.actor.set_scale(scale, scale);
-            heart.actor.opacity = Math.round(255 * (1 - progress));
+            heart.actor.opacity = Math.round(255 * (1 - easedFade));
         });
         heart.completedId = heart.timeline.connect(
             'completed',

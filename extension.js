@@ -143,7 +143,8 @@ export default class BubooExtension extends Extension {
                 console.log('Buboo: clicked');
                 this.heartEffects.spawn(
                     this.container.get_x(),
-                    this.container.get_y()
+                    this.container.get_y(),
+                    this.walking.actor.scale_x < 0 ? -1 : 1
                 );
                 return Clutter.EVENT_STOP;
             }
