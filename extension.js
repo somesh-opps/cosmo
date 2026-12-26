@@ -4,6 +4,7 @@ import GLib from 'gi://GLib';
 import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import {BehaviorManager, PetState} from './src/behavior.js';
 
 const SIZE = 96;
 const RIGHT = 30;
@@ -11,6 +12,11 @@ const BOTTOM = 100;
 
 export default class BubooExtension extends Extension {
     enable() {
+        this.behaviorManager = new BehaviorManager((newState, previousState) => {
+            console.log(`Buboo state changed: ${previousState} -> ${newState}`);
+        });
+        console.log(`Buboo state: ${this.behaviorManager.currentState}`);
+
         const headFile = this.dir.resolve_relative_path('assets/puppy-head.png');
         const blinkFile = this.dir.resolve_relative_path('assets/puppy-head-blink.png');
         const torsoFile = this.dir.resolve_relative_path('assets/puppy-torso.png');
@@ -293,6 +299,11 @@ export default class BubooExtension extends Extension {
 
     disable() {
     const layout = Main.layoutManager;
+
+    if (this.behaviorManager) {
+        this.behaviorManager.destroy();
+        this.behaviorManager = null;
+    }
 
     if (this.blinkTimerId)
         GLib.source_remove(this.blinkTimerId);
