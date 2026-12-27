@@ -44,10 +44,11 @@ export class WalkingAnimation {
         this.actor.set_gicon(this.frames[index]);
     }
 
-    start({durationMs, chasing, onProgress, onComplete}) {
+    start({durationMs, chasing, walkRate = 1, onProgress, onComplete}) {
         this.stop();
         const stepMs = chasing ? CHASE_STEP_MS : WALK_STEP_MS;
-        const frameMs = chasing ? FRAME_DURATION / 2 : FRAME_DURATION;
+        // Match footfalls to distance while keeping the original chase cadence.
+        const frameMs = FRAME_DURATION / (chasing ? 2 : walkRate);
         const startUs = GLib.get_monotonic_time();
         this._showFrame(0);
 

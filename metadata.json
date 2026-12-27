@@ -1,6 +1,8 @@
 {
     "name": "Cosmo",
     "uuid": "cosmo@somesh-opps.github.io",
+    "settings-schema": "org.gnome.shell.extensions.cosmo",
+    "gettext-domain": "cosmo@somesh-opps.github.io",
     "shell-version": ["51"],
     "version": 6,
     "version-name": "1.0.0",

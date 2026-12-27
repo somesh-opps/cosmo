@@ -30,7 +30,9 @@ const RIGHT = 30;
 const BOTTOM = 100;
 const MIN_WALK_DISTANCE = 150;
 const MAX_WALK_DISTANCE = 500;
-const WALK_SPEED = 45;
+// Keep this order aligned with the walking-pace choices in prefs.js.
+const WALK_SPEEDS = [30, 45, 60];
+const NORMAL_WALK_SPEED = WALK_SPEEDS[1];
 const CHASE_SPEED = 180;
 const MIN_IDLE_DURATION = 8000;
 const MAX_IDLE_DURATION = 20000;
@@ -84,6 +86,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _enableCosmo(images) {
+        this._cosmoSettings = this.getSettings();
         this.idleTimerId = 0;
         this.chaseDelayTimerId = 0;
         this.ballInUse = false;
@@ -358,7 +361,8 @@ export default class CosmoExtension extends Extension {
             this.pet.hide();
             this.walking.actor.show();
             this.walking.setMirrored(destination.direction < 0);
-            this._startWalkingMovement(destination);
+            const pace = this._cosmoSettings.get_uint('walking-pace');
+            this._startWalkingMovement(destination, WALK_SPEEDS[pace]);
         } else if (newState === PetState.CHASING) {
             this._startChasing();
         } else if (newState === PetState.FETCHING) {
@@ -708,7 +712,7 @@ export default class CosmoExtension extends Extension {
 
     _startWalkingMovement(
         destination,
-        speed = WALK_SPEED,
+        speed = NORMAL_WALK_SPEED,
         completedState = PetState.IDLE
     ) {
         const startX = this.container.get_x();
@@ -724,6 +728,7 @@ export default class CosmoExtension extends Extension {
         this.walking.start({
             durationMs: distance / speed * 1000,
             chasing: speed === CHASE_SPEED,
+            walkRate: speed / NORMAL_WALK_SPEED,
             onProgress: progress => {
                 this.container.set_position(
                     startX + (destination.x - startX) * progress,
@@ -1514,6 +1519,7 @@ export default class CosmoExtension extends Extension {
             this.settings.disconnect(this.settingsId);
         this.settingsId = 0;
         this.settings = null;
+        this._cosmoSettings = null;
 
         if (this.sleepScheduler) {
             this.sleepScheduler.destroy();

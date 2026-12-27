@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="org.gnome.shell.extensions.cosmo" path="/org/gnome/shell/extensions/cosmo/">
+    <key name="walking-pace" type="u">
+      <range min="0" max="2"/>
+      <default>1</default>
+      <summary>Walking pace</summary>
+      <description>Use 0 for slow, 1 for normal, or 2 for brisk. This affects the next ordinary walk.</description>
+    </key>
+  </schema>
+</schemalist>
