@@ -97,6 +97,8 @@ export default class CosmoExtension extends Extension {
         this._puppySize = 0;
         this._sizeChangedId = 0;
         this._frequencyChangedId = 0;
+        this._animationSignalIds = [];
+        this._idleAnimationsActive = false;
         this.idleTimerId = 0;
         this.chaseDelayTimerId = 0;
         this.ballInUse = false;
@@ -357,6 +359,19 @@ export default class CosmoExtension extends Extension {
                     this._scheduleNextWalk();
             }
         );
+        const watch = (key, callback) => {
+            const id = this._cosmoSettings.connect('changed::' + key, callback);
+            this._animationSignalIds.push(id);
+        };
+        for (const key of ['idle-breathing', 'idle-blinking', 'idle-tail-wagging', 'idle-head-tilts'])
+            watch(key, () => this._syncIdleAnimations());
+        for (const key of ['sleep-breathing', 'sleep-letters'])
+            watch(key, () => this._syncSleepAnimations());
+
+        const updateHearts = () =>
+            this.heartEffects.setEnabled(this._cosmoSettings.get_boolean('show-hearts'));
+        watch('show-hearts', updateHearts);
+        updateHearts();
         this._syncPuppySize();
         this.place();
         this._syncActivity();
@@ -560,8 +575,7 @@ export default class CosmoExtension extends Extension {
             this.pet.set_scale(1, SLEEP_POSE_SCALE_Y);
             this.pet.hide();
             this.sleepingActor.show();
-            this._startSleepingBreathing();
-            this.sleepEffects.start();
+            this._syncSleepAnimations();
             this.sleepScheduler.startSleeping();
         });
     }
@@ -643,6 +657,23 @@ export default class CosmoExtension extends Extension {
         this.transitionTimeline = null;
         this.transitionFrameId = 0;
         this.transitionCompletedId = 0;
+    }
+
+    _syncSleepAnimations() {
+        if (this.behaviorManager.currentState !== PetState.SLEEPING ||
+            !this.sleepingActor.visible || !this.settings.enable_animations ||
+            this.screenShield?.locked)
+            return;
+
+        if (this._cosmoSettings.get_boolean('sleep-breathing'))
+            this._startSleepingBreathing();
+        else
+            this._stopSleepingBreathing();
+
+        if (this._cosmoSettings.get_boolean('sleep-letters'))
+            this.sleepEffects.start();
+        else
+            this.sleepEffects.stop();
     }
 
     _startSleepingBreathing() {
@@ -1315,32 +1346,68 @@ export default class CosmoExtension extends Extension {
             this._isDroppingActive() || this._isCelebratingActive())
             return;
 
-        this._startBreathing();
-        this._startBlinking();
-        this._startTailWagging();
-        this._startHeadTilting();
+        this._idleAnimationsActive = true;
+        this._syncIdleAnimations();
+    }
+
+    _syncIdleAnimations() {
+        // Petting and waking can also be in IDLE, but own the pose themselves.
+        if (!this._idleAnimationsActive || !this.settings.enable_animations ||
+            this.screenShield?.locked)
+            return;
+
+        if (this._cosmoSettings.get_boolean('idle-breathing'))
+            this._startBreathing();
+        else
+            this._stopBreathing();
+
+        if (this._cosmoSettings.get_boolean('idle-blinking'))
+            this._startBlinking();
+        else
+            this._stopBlinking();
+
+        if (this._cosmoSettings.get_boolean('idle-tail-wagging'))
+            this._startTailWagging();
+        else
+            this._stopTailWagging();
+
+        if (this._cosmoSettings.get_boolean('idle-head-tilts'))
+            this._startHeadTilting();
+        else
+            this._stopHeadTilting();
     }
 
     _stopIdleAnimations() {
-        if (this.blinkTimerId)
-            GLib.source_remove(this.blinkTimerId);
-        if (this.blinkCloseTimerId)
-            GLib.source_remove(this.blinkCloseTimerId);
-        if (this.tailWagTimerId)
-            GLib.source_remove(this.tailWagTimerId);
-        if (this.headTiltTimerId)
-            GLib.source_remove(this.headTiltTimerId);
+        this._idleAnimationsActive = false;
+        this._stopBreathing();
+        this._stopBlinking();
+        this._stopTailWagging();
+        this._stopHeadTilting();
+    }
 
-        this.blinkTimerId = 0;
-        this.blinkCloseTimerId = 0;
-        this.tailWagTimerId = 0;
-        this.headTiltTimerId = 0;
-
+    _stopBreathing() {
         if (this.breathingTimerId) {
             GLib.source_remove(this.breathingTimerId);
             this.breathingTimerId = 0;
             this.pet.set_scale(1, 1);
         }
+    }
+
+    _stopBlinking() {
+        if (this.blinkTimerId)
+            GLib.source_remove(this.blinkTimerId);
+        if (this.blinkCloseTimerId)
+            GLib.source_remove(this.blinkCloseTimerId);
+        this.blinkTimerId = 0;
+        this.blinkCloseTimerId = 0;
+        if (this.head)
+            this.head.set_gicon(this.openEyesIcon);
+    }
+
+    _stopTailWagging() {
+        if (this.tailWagTimerId)
+            GLib.source_remove(this.tailWagTimerId);
+        this.tailWagTimerId = 0;
         if (this.tailWagging) {
             if (this.tailWaggingFrameId)
                 this.tailWagging.disconnect(this.tailWaggingFrameId);
@@ -1352,6 +1419,12 @@ export default class CosmoExtension extends Extension {
             this.tailWaggingCompletedId = 0;
             this.tail.rotation_angle_z = 0;
         }
+    }
+
+    _stopHeadTilting() {
+        if (this.headTiltTimerId)
+            GLib.source_remove(this.headTiltTimerId);
+        this.headTiltTimerId = 0;
         if (this.headTilting) {
             if (this.headTiltingFrameId)
                 this.headTilting.disconnect(this.headTiltingFrameId);
@@ -1363,13 +1436,10 @@ export default class CosmoExtension extends Extension {
             this.headTiltingCompletedId = 0;
             this.head.rotation_angle_z = 0;
         }
-
-        if (this.head)
-            this.head.set_gicon(this.openEyesIcon);
     }
 
     _startBlinking() {
-        if (!this.settings.enable_animations)
+        if (!this.settings.enable_animations || this.blinkTimerId || this.blinkCloseTimerId)
             return;
 
         this._scheduleBlink();
@@ -1421,7 +1491,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _startTailWagging() {
-        if (!this.settings.enable_animations)
+        if (!this.settings.enable_animations || this.tailWagTimerId || this.tailWagging)
             return;
 
         this._scheduleTailWag();
@@ -1472,7 +1542,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _startHeadTilting() {
-        if (!this.settings.enable_animations)
+        if (!this.settings.enable_animations || this.headTiltTimerId || this.headTilting)
             return;
 
         this._scheduleHeadTilt();
@@ -1588,6 +1658,9 @@ export default class CosmoExtension extends Extension {
         if (this._frequencyChangedId)
             this._cosmoSettings.disconnect(this._frequencyChangedId);
         this._frequencyChangedId = 0;
+        for (const id of this._animationSignalIds ?? [])
+            this._cosmoSettings.disconnect(id);
+        this._animationSignalIds = [];
         this._cosmoSettings = null;
 
         if (this.sleepScheduler) {

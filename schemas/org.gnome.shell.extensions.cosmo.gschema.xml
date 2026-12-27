@@ -31,5 +31,33 @@
       <summary>Nap length</summary>
       <description>Sleep for 20–40 seconds, 1–3 minutes or 3–5 minutes.</description>
     </key>
+    <key name="idle-breathing" type="b">
+      <default>true</default>
+      <summary>Breathing while sitting</summary>
+    </key>
+    <key name="idle-blinking" type="b">
+      <default>true</default>
+      <summary>Blinking while sitting</summary>
+    </key>
+    <key name="idle-tail-wagging" type="b">
+      <default>true</default>
+      <summary>Tail wagging while sitting</summary>
+    </key>
+    <key name="idle-head-tilts" type="b">
+      <default>true</default>
+      <summary>Head tilts while sitting</summary>
+    </key>
+    <key name="sleep-breathing" type="b">
+      <default>true</default>
+      <summary>Breathing while sleeping</summary>
+    </key>
+    <key name="sleep-letters" type="b">
+      <default>true</default>
+      <summary>Floating Zzz while sleeping</summary>
+    </key>
+    <key name="show-hearts" type="b">
+      <default>true</default>
+      <summary>Floating hearts during petting and play</summary>
+    </key>
   </schema>
 </schemalist>

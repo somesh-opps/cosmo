@@ -17,14 +17,21 @@ const COLORS = ['#FF4D6D', '#FF758F', '#FFB3C6'];
 export class HeartEffects {
     constructor(layoutManager) {
         this._layoutManager = layoutManager;
+        this._enabled = true;
         this._hearts = new Set();
         this._cooldownTimerId = 0;
         this._onCooldown = false;
         this._destroyed = false;
     }
 
+    setEnabled(enabled) {
+        this._enabled = enabled;
+        if (!enabled)
+            this.stop();
+    }
+
     spawn(containerX, containerY, direction, scale = 1) {
-        if (this._destroyed || this._onCooldown ||
+        if (!this._enabled || this._destroyed || this._onCooldown ||
             !St.Settings.get().enable_animations)
             return;
 

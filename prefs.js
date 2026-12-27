@@ -119,5 +119,35 @@ export default class CosmoPreferences extends ExtensionPreferences {
             Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('nap-length', napLength, 'selected',
             Gio.SettingsBindFlags.DEFAULT);
+
+        const animations = new Adw.PreferencesPage({
+            title: _('Animations'),
+            icon_name: 'media-playback-start-symbolic',
+        });
+        window.add(animations);
+
+        const addGroup = (title, rows, description = null) => {
+            const group = new Adw.PreferencesGroup({title, description});
+            animations.add(group);
+            for (const [key, label] of rows) {
+                const row = new Adw.SwitchRow({title: label});
+                group.add(row);
+                window._cosmoSettings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
+            }
+        };
+
+        addGroup(_('While sitting'), [
+            ['idle-breathing', _('Breathing')],
+            ['idle-blinking', _('Blinking')],
+            ['idle-tail-wagging', _('Tail wagging')],
+            ['idle-head-tilts', _('Head tilts')],
+        ], _('Cosmo stays still when animations are disabled in GNOME.'));
+        addGroup(_('While sleeping'), [
+            ['sleep-breathing', _('Breathing')],
+            ['sleep-letters', _('Floating Zzz')],
+        ]);
+        addGroup(_('Petting and play'), [
+            ['show-hearts', _('Floating hearts')],
+        ]);
     }
 }
