@@ -35,6 +35,8 @@ const CHASE_SPEED = 180;
 const MIN_IDLE_DURATION = 8000;
 const MAX_IDLE_DURATION = 20000;
 const SLEEP_POSE_SCALE_Y = 0.75;
+const BREATH_PERIOD_MS = 3000;
+const BREATH_STEP_MS = 50;
 
 export default class CosmoExtension extends Extension {
     enable() {
@@ -106,7 +108,7 @@ export default class CosmoExtension extends Extension {
         this.pettingActive = false;
         this.wakeInProgress = false;
         this.wakeReactionPending = false;
-        this.breathingFrameId = 0;
+        this.breathingTimerId = 0;
         this.tailWaggingFrameId = 0;
         this.tailWaggingCompletedId = 0;
         this.headTiltingFrameId = 0;
@@ -1308,12 +1310,9 @@ export default class CosmoExtension extends Extension {
         this.tailWagTimerId = 0;
         this.headTiltTimerId = 0;
 
-        if (this.breathing) {
-            if (this.breathingFrameId)
-                this.breathing.disconnect(this.breathingFrameId);
-            this.breathing.stop();
-            this.breathing = null;
-            this.breathingFrameId = 0;
+        if (this.breathingTimerId) {
+            GLib.source_remove(this.breathingTimerId);
+            this.breathingTimerId = 0;
             this.pet.set_scale(1, 1);
         }
         if (this.tailWagging) {
@@ -1512,28 +1511,27 @@ export default class CosmoExtension extends Extension {
     }
 
     _startBreathing() {
-        this.pet.set_pivot_point(0.5, 1.0);
-
-        if (!this.settings.enable_animations)
+        if (!this.settings.enable_animations || this.breathingTimerId)
             return;
 
-        this.breathing = new Clutter.Timeline({
-            actor: this.pet,
-            duration: 3000,
-            repeat_count: -1,
-        });
+        // The idle pose moves less than three pixels over a half-cycle.
+        // Sample elapsed time so a late tick never slows the breathing rhythm.
+        this.pet.set_pivot_point(0.5, 1.0);
+        const startUs = GLib.get_monotonic_time();
+        this.breathingTimerId = GLib.timeout_add(
+            GLib.PRIORITY_DEFAULT,
+            BREATH_STEP_MS,
+            () => {
+                if (!this.pet.mapped)
+                    return GLib.SOURCE_CONTINUE;
 
-        this.breathingFrameId = this.breathing.connect('new-frame', (timeline) => {
-            const progress = timeline.get_progress();
-            const breath = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
-
-            this.pet.set_scale(
-                1 + breath * 0.01,
-                1 + breath * 0.03
-            );
-        });
-
-        this.breathing.start();
+                const elapsedMs = (GLib.get_monotonic_time() - startUs) / 1000;
+                const progress = (elapsedMs % BREATH_PERIOD_MS) / BREATH_PERIOD_MS;
+                const breath = (1 - Math.cos(progress * 2 * Math.PI)) / 2;
+                this.pet.set_scale(1 + breath * 0.01, 1 + breath * 0.03);
+                return GLib.SOURCE_CONTINUE;
+            }
+        );
     }
 
     place() {
