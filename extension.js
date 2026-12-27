@@ -209,6 +209,9 @@ export default class CosmoExtension extends Extension {
         this.clickId = this.container.connect(
             'button-press-event',
             (_actor, event) => {
+                if (this.screenShield?.locked)
+                    return Clutter.EVENT_PROPAGATE;
+
                 const button = event.get_button();
                 if (button === Clutter.BUTTON_SECONDARY) {
                     if (this.aiming.active)
@@ -319,43 +322,26 @@ export default class CosmoExtension extends Extension {
         if (this.screenShield) {
             this.screenShieldId = this.screenShield.connect(
                 'locked-changed',
-                () => {
-                    if (!this.screenShield.locked)
-                        return;
-                    if (this.aiming)
-                        this.aiming.cancel();
-                    if (this.behaviorManager &&
-                        (this.behaviorManager.currentState === PetState.DROPPING ||
-                         this.behaviorManager.currentState === PetState.CELEBRATING ||
-                         this._isDroppingActive() ||
-                         this._isCelebratingActive())) {
-                        this._cancelCelebration();
-                        this._cancelDropping();
-                        this.dropHandoff = null;
-                        this.dropDirection = 1;
-                        this.celebrationDone = false;
-                        this.ballGone = false;
-                        this._cancelBallThrow();
-                        this.behaviorManager.setState(PetState.IDLE);
-                    }
-                }
+                () => this._syncActivity()
             );
         }
         this.settings = St.Settings.get();
         this.settingsId = this.settings.connect(
             'notify::enable-animations',
-            () => this._onAnimationsChanged()
+            () => this._syncActivity()
         );
 
         this.place();
-        this._enterIdle();
-        if (this.settings.enable_animations)
-            this.sleepScheduler.start();
+        this._syncActivity();
 
         console.log('Cosmo enabled');
     }
 
     _onStateChanged(newState, previousState) {
+        // Resetting to idle while locked must not start a wake transition.
+        if (this.screenShield?.locked)
+            return;
+
         console.log(`Cosmo state changed: ${previousState} -> ${newState}`);
 
         if (newState === PetState.WALKING) {
@@ -636,8 +622,10 @@ export default class CosmoExtension extends Extension {
         this.sleepingActor.set_scale(1, 1);
     }
 
-    _onAnimationsChanged() {
-        if (this.settings.enable_animations) {
+    _syncActivity() {
+        const locked = Boolean(this.screenShield?.locked);
+        this.container.visible = !locked;
+        if (!locked && this.settings.enable_animations) {
             if (this.behaviorManager.currentState === PetState.IDLE) {
                 this._enterIdle();
                 this.sleepScheduler.start();
@@ -672,10 +660,11 @@ export default class CosmoExtension extends Extension {
         this._stopWalkingMovement();
         this.walking.stop();
 
-        if (this.behaviorManager.currentState === PetState.IDLE)
-            this._enterIdle();
-        else
+        // Unlocking starts a fresh idle period, never a half-finished throw.
+        if (this.behaviorManager.currentState !== PetState.IDLE)
             this.behaviorManager.setState(PetState.IDLE);
+        else if (!locked)
+            this._enterIdle();
     }
 
     _getRandomWalkingDestination() {
@@ -842,6 +831,12 @@ export default class CosmoExtension extends Extension {
     }
 
     _onMonitorsChanged() {
+        if (this.screenShield?.locked) {
+            this.place();
+            return;
+        }
+
+        this.heartEffects.stop();
         this.aiming.cancel();
         this._cancelCelebration();
         this._cancelDropping();
@@ -898,7 +893,8 @@ export default class CosmoExtension extends Extension {
     }
 
     _onAimingEnded() {
-        if (this.behaviorManager.currentState !== PetState.IDLE ||
+        if (this.screenShield?.locked ||
+            this.behaviorManager.currentState !== PetState.IDLE ||
             !this.settings.enable_animations)
             return;
 
