@@ -1,9 +1,11 @@
 import Gio from 'gi://Gio';
-import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import St from 'gi://St';
 
 const SIZE = 96;
 const FRAME_DURATION = 110;
+const WALK_STEP_MS = 33;
+const CHASE_STEP_MS = 17;
 
 export class WalkingAnimation {
     constructor(extensionDir) {
@@ -28,50 +30,51 @@ export class WalkingAnimation {
         this.actor.set_size(SIZE, SIZE);
         this.actor.set_pivot_point(0.5, 0.5);
 
-        this.timeline = new Clutter.Timeline({
-            actor: this.actor,
-            duration: FRAME_DURATION * this.frames.length,
-            repeat_count: -1,
-        });
-        this.frameId = this.timeline.connect('new-frame', timeline => {
-            const frame = Math.min(
-                Math.floor(timeline.get_progress() * this.frames.length),
-                this.frames.length - 1
-            );
-            if (frame === this.currentFrame)
-                return;
-
-            this.currentFrame = frame;
-            this.actor.set_gicon(this.frames[frame]);
-        });
+        this._timerId = 0;
     }
 
     setMirrored(mirrored) {
         this.actor.scale_x = mirrored ? -1 : 1;
     }
 
-    setSpeed(multiplier) {
-        if (!Number.isFinite(multiplier) || multiplier <= 0)
-            throw new RangeError('Walking speed multiplier must be positive');
-
-        this.timeline.set_duration(
-            Math.round(FRAME_DURATION * this.frames.length / multiplier)
-        );
+    _showFrame(index) {
+        if (index === this.currentFrame)
+            return;
+        this.currentFrame = index;
+        this.actor.set_gicon(this.frames[index]);
     }
 
-    start() {
-        this.timeline.start();
+    start({durationMs, chasing, onProgress, onComplete}) {
+        this.stop();
+        const stepMs = chasing ? CHASE_STEP_MS : WALK_STEP_MS;
+        const frameMs = chasing ? FRAME_DURATION / 2 : FRAME_DURATION;
+        const startUs = GLib.get_monotonic_time();
+        this._showFrame(0);
+
+        // One clock drives the feet and position. Skip stale frames after delays.
+        this._timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, stepMs, () => {
+            const elapsedMs = (GLib.get_monotonic_time() - startUs) / 1000;
+            if (elapsedMs >= durationMs) {
+                // Changing state can stop this walk or start a new one.
+                this._timerId = 0;
+                onComplete();
+                return GLib.SOURCE_REMOVE;
+            }
+
+            this._showFrame(Math.floor(elapsedMs / frameMs) % this.frames.length);
+            onProgress(elapsedMs / durationMs);
+            return GLib.SOURCE_CONTINUE;
+        });
     }
 
     stop() {
-        this.timeline.stop();
+        if (this._timerId)
+            GLib.source_remove(this._timerId);
+        this._timerId = 0;
     }
 
     destroy() {
         this.stop();
-        this.timeline.disconnect(this.frameId);
-        this.timeline = null;
-        this.frameId = 0;
         this.actor.destroy();
         this.actor = null;
         this.frames = [];

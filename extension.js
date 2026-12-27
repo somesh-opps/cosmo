@@ -84,9 +84,6 @@ export default class CosmoExtension extends Extension {
     }
 
     _enableCosmo(images) {
-        this.movement = null;
-        this.movementFrameId = 0;
-        this.movementCompletedId = 0;
         this.idleTimerId = 0;
         this.chaseDelayTimerId = 0;
         this.ballInUse = false;
@@ -350,7 +347,7 @@ export default class CosmoExtension extends Extension {
 
         if (newState === PetState.WALKING) {
             this._stopIdleTimer();
-            this._stopWalkingMovement();
+            this.walking.stop();
             this._stopIdleAnimations();
             if (!this.settings.enable_animations) {
                 this.behaviorManager.setState(PetState.IDLE);
@@ -366,7 +363,6 @@ export default class CosmoExtension extends Extension {
             this.pet.hide();
             this.walking.actor.show();
             this.walking.setMirrored(destination.direction < 0);
-            this.walking.start();
             this._startWalkingMovement(destination);
         } else if (newState === PetState.CHASING) {
             this._startChasing();
@@ -470,9 +466,7 @@ export default class CosmoExtension extends Extension {
         this.ballGone = false;
         this._cancelBallThrow();
         this._stopIdleTimer();
-        this._stopWalkingMovement();
         this.walking.stop();
-        this.walking.setSpeed(1);
         this._stopIdleAnimations();
         this.sleepEffects.stop();
         this.heartEffects.stop();
@@ -661,7 +655,6 @@ export default class CosmoExtension extends Extension {
         this._stopSleepingBreathing();
         this._stopIdleTimer();
         this._stopIdleAnimations();
-        this._stopWalkingMovement();
         this.walking.stop();
 
         // Unlocking starts a fresh idle period, never a half-finished throw.
@@ -733,23 +726,20 @@ export default class CosmoExtension extends Extension {
             return;
         }
 
-        this.movement = new Clutter.Timeline({
-            actor: this.container,
-            duration: Math.round(distance / speed * 1000),
-            repeat_count: 0,
+        this.walking.start({
+            durationMs: distance / speed * 1000,
+            chasing: speed === CHASE_SPEED,
+            onProgress: progress => {
+                this.container.set_position(
+                    startX + (destination.x - startX) * progress,
+                    startY
+                );
+            },
+            onComplete: () => {
+                this.container.set_position(destination.x, destination.y);
+                this.behaviorManager.setState(completedState);
+            },
         });
-        this.movementFrameId = this.movement.connect('new-frame', timeline => {
-            const progress = timeline.get_progress();
-            this.container.set_position(
-                startX + (destination.x - startX) * progress,
-                startY
-            );
-        });
-        this.movementCompletedId = this.movement.connect('completed', () => {
-            this.container.set_position(destination.x, destination.y);
-            this.behaviorManager.setState(completedState);
-        });
-        this.movement.start();
     }
 
     _enterIdle() {
@@ -762,9 +752,7 @@ export default class CosmoExtension extends Extension {
         this._stopTransition();
         this.sleepEffects.stop();
         this._stopSleepingBreathing();
-        this._stopWalkingMovement();
         this.walking.stop();
-        this.walking.setSpeed(1);
         this._stopIdleAnimations();
         this.sleepingActor.hide();
         this.walking.actor.hide();
@@ -819,21 +807,6 @@ export default class CosmoExtension extends Extension {
         this.idleTimerId = 0;
     }
 
-    _stopWalkingMovement() {
-        if (!this.movement)
-            return;
-
-        if (this.movementFrameId)
-            this.movement.disconnect(this.movementFrameId);
-        if (this.movementCompletedId)
-            this.movement.disconnect(this.movementCompletedId);
-
-        this.movementFrameId = 0;
-        this.movementCompletedId = 0;
-        this.movement.stop();
-        this.movement = null;
-    }
-
     _onMonitorsChanged() {
         if (this.screenShield?.locked) {
             this.place();
@@ -854,7 +827,7 @@ export default class CosmoExtension extends Extension {
         this._fetchFinishing = false;
         this._cancelBallThrow();
         this._stopIdleTimer();
-        this._stopWalkingMovement();
+        this.walking.stop();
         this.place();
 
         if (this.behaviorManager.currentState === PetState.WALKING ||
@@ -982,7 +955,6 @@ export default class CosmoExtension extends Extension {
         this._cancelDropping();
         this._stopIdleTimer();
         this._stopIdleAnimations();
-        this._stopWalkingMovement();
         this.walking.stop();
 
         if (!this.settings.enable_animations || !this.ballInUse ||
@@ -1001,9 +973,7 @@ export default class CosmoExtension extends Extension {
 
         this.pet.hide();
         this.walking.actor.show();
-        this.walking.setSpeed(2);
         this.walking.setMirrored(destination.direction < 0);
-        this.walking.start();
         this.chaseDirection = destination.direction;
         this._startWalkingMovement(
             destination,
@@ -1039,9 +1009,7 @@ export default class CosmoExtension extends Extension {
         this._cancelCelebration();
         this._cancelDropping();
         this._stopIdleTimer();
-        this._stopWalkingMovement();
         this.walking.stop();
-        this.walking.setSpeed(1);
         this.sleepingActor.hide();
         this._stopIdleAnimations();
 
@@ -1081,7 +1049,6 @@ export default class CosmoExtension extends Extension {
     _startReturning() {
         this._stopIdleTimer();
         this._stopIdleAnimations();
-        this._stopWalkingMovement();
         this.walking.stop();
 
         const saved = this.pickupHandoff;
@@ -1133,7 +1100,6 @@ export default class CosmoExtension extends Extension {
     _startDropping() {
         this._stopIdleTimer();
         this._stopIdleAnimations();
-        this._stopWalkingMovement();
         this.walking.stop();
         this.sleepingActor.hide();
 
@@ -1185,7 +1151,6 @@ export default class CosmoExtension extends Extension {
     _startCelebrating() {
         this._stopIdleTimer();
         this._stopIdleAnimations();
-        this._stopWalkingMovement();
         this.walking.stop();
         this.sleepEffects.stop();
 
@@ -1280,8 +1245,6 @@ export default class CosmoExtension extends Extension {
                 restoreBallTransforms(this.ball.actor, this.ballRestoreState);
             this.ballRestoreState = null;
         }
-        if (this.walking)
-            this.walking.setSpeed(1);
     }
 
     _startIdleAnimations() {
@@ -1613,7 +1576,6 @@ export default class CosmoExtension extends Extension {
             this.ball.destroy();
             this.ball = null;
         }
-        this._stopWalkingMovement();
         if (this.walking)
             this.walking.stop();
 
