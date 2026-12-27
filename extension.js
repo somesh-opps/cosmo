@@ -135,6 +135,7 @@ export default class CosmoExtension extends Extension {
             this._onStateChanged(newState, previousState);
         });
         this.sleepScheduler = new SleepScheduler(
+            this._cosmoSettings,
             () => this._requestSleep(),
             () => this._wakeFromSleep()
         );

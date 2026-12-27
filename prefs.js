@@ -70,10 +70,54 @@ export default class CosmoPreferences extends ExtensionPreferences {
         }));
         walks.add(frequency);
 
+        const naps = new Adw.PreferencesGroup({
+            title: _('Naps'),
+            description: _('Cosmo finishes his walk or game before settling down.'),
+        });
+        page.add(naps);
+
+        const napFrequency = new Adw.ComboRow({
+            title: _('Nap frequency'),
+            subtitle: _('Time awake between naps'),
+            model: Gtk.StringList.new([
+                _('Occasional (8–12 min)'),
+                _('Normal (3–6 min)'),
+                _('Frequent (1–2 min)'),
+            ]),
+        });
+        napFrequency.add_prefix(new Gtk.Image({
+            icon_name: 'appointment-soon-symbolic',
+            pixel_size: 24,
+            margin_start: 12,
+            margin_end: 12,
+        }));
+        naps.add(napFrequency);
+
+        const napLength = new Adw.ComboRow({
+            title: _('Nap length'),
+            subtitle: _('Applies to the next nap'),
+            model: Gtk.StringList.new([
+                _('Short (20–40 s)'),
+                _('Normal (1–3 min)'),
+                _('Long (3–5 min)'),
+            ]),
+        });
+        napLength.add_prefix(new Gtk.Image({
+            icon_name: 'weather-clear-night-symbolic',
+            pixel_size: 24,
+            margin_start: 12,
+            margin_end: 12,
+        }));
+        naps.add(napLength);
+
         window._cosmoSettings = this.getSettings();
         window._cosmoSettings.bind('puppy-size', size, 'selected', Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('walking-pace', pace, 'selected', Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('walking-frequency', frequency, 'selected',
+            Gio.SettingsBindFlags.DEFAULT);
+        window._cosmoSettings.bind('nap-frequency', napFrequency, 'selected',
+            Gio.SettingsBindFlags.DEFAULT);
+        window._cosmoSettings.bind('nap-length', napLength, 'selected',
             Gio.SettingsBindFlags.DEFAULT);
     }
 }

@@ -1,12 +1,19 @@
 import GLib from 'gi://GLib';
 
-const MIN_AWAKE_DURATION = 3 * 60 * 1000;
-const MAX_AWAKE_DURATION = 6 * 60 * 1000;
-const MIN_SLEEP_DURATION = 1 * 60 * 1000;
-const MAX_SLEEP_DURATION = 3 * 60 * 1000;
+// Seconds, ordered to match the choices in the Naps preferences group.
+const AWAKE_RANGES = [
+    [480, 720],
+    [180, 360],
+    [60, 120],
+];
+const NAP_RANGES = [
+    [20, 40],
+    [60, 180],
+    [180, 300],
+];
 
 export class SleepScheduler {
-    constructor(onSleepRequested, onWake) {
+    constructor(settings, onSleepRequested, onWake) {
         if (typeof onSleepRequested !== 'function')
             throw new TypeError('onSleepRequested must be a function');
         if (typeof onWake !== 'function')
@@ -16,6 +23,12 @@ export class SleepScheduler {
         this._onWake = onWake;
         this._sleepTimerId = 0;
         this._wakeTimerId = 0;
+        this._settings = settings;
+        this._frequencyId = settings.connect('changed::nap-frequency', () => {
+            // Don't interrupt a nap or restart a paused or already due timer.
+            if (this._sleepTimerId)
+                this.start();
+        });
     }
 
     start() {
@@ -27,7 +40,7 @@ export class SleepScheduler {
         this.stop();
         this._wakeTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
-            this._randomDuration(MIN_SLEEP_DURATION, MAX_SLEEP_DURATION),
+            this._durationMs('nap-length', NAP_RANGES),
             () => {
                 this._wakeTimerId = 0;
                 this._onWake();
@@ -53,6 +66,10 @@ export class SleepScheduler {
     }
 
     destroy() {
+        if (this._frequencyId)
+            this._settings.disconnect(this._frequencyId);
+        this._frequencyId = 0;
+        this._settings = null;
         this.stop();
         this._onSleepRequested = null;
         this._onWake = null;
@@ -61,7 +78,7 @@ export class SleepScheduler {
     _scheduleSleep() {
         this._sleepTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
-            this._randomDuration(MIN_AWAKE_DURATION, MAX_AWAKE_DURATION),
+            this._durationMs('nap-frequency', AWAKE_RANGES),
             () => {
                 this._sleepTimerId = 0;
                 this._onSleepRequested();
@@ -70,7 +87,8 @@ export class SleepScheduler {
         );
     }
 
-    _randomDuration(minimum, maximum) {
-        return minimum + Math.floor(Math.random() * (maximum - minimum + 1));
+    _durationMs(key, ranges) {
+        const [min, max] = ranges[this._settings.get_uint(key)] ?? ranges[1];
+        return min * 1000 + Math.floor(Math.random() * ((max - min) * 1000 + 1));
     }
 }
