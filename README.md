@@ -4,92 +4,101 @@
 
 # Cosmo
 
-**v1.0.0 · A New Friend** · GNOME Shell 51 · Tested on Arch Linux with Wayland
+**v1.1.0 · My Little World** · GNOME Shell 51 · Tested on Arch Linux with Wayland
 
-Meet Cosmo, an interactive desktop puppy for GNOME Shell. He adds a little life to the bottom of your screen, greeting you with curious movements and keeping himself busy with walks, naps, pets, and a favorite game of fetch.
+Cosmo is a little desktop puppy who wanders along the bottom of your primary monitor. He’ll stop to wag his tail, tilt his head or curl up for a nap. When you take a break, throw him a ball. He’ll chase it down, bring it back and celebrate.
 
-## Features
-
-- 🐾 Natural breathing and blinking
-- 🐕 Tail wagging and curious head tilts
-- 🚶 Autonomous walking around the bottom of the primary monitor
-- 😴 Sleeping and waking on his own
-- 💭 Floating Zzz effects while he sleeps
-- ❤️ Interactive petting with floating hearts
-- 🎯 Manual ball aiming and throwing
-- 🎾 Ball bouncing and rolling with physics
-- 🐶 Chasing and picking up the ball
-- 🎒 Carrying the ball back
-- 🎉 Dropping the ball and celebrating
-- ⚙️ Respect for GNOME's animation preference
-
-## Controls
-
-| Action | Control |
-| --- | --- |
-| Pet Cosmo | Left-click while he is sitting |
-| Wake Cosmo | Left-click while he is sleeping |
-| Show hearts | Left-click while he is walking |
-| Aim and throw the ball | Right-click while he is idle, move the pointer, then left-click to throw |
-| Cancel ball aiming | Right-click or press <kbd>Esc</kbd> while aiming |
+**New in v1.1.0** — Choose Cosmo’s size, walks, naps and animations in [Preferences](#preferences). If you like his old routine, the defaults keep it.
 
 ## Installation
 
-1. Check GNOME Shell with `gnome-shell --version`. This stable release is compatible with **GNOME Shell 51**.
-2. Open [Cosmo releases](https://github.com/somesh-opps/cosmo/releases) and download **`cosmo-v1.0.0.zip`**.
-3. Install it from a terminal:
+1. Run `gnome-shell --version` to check that you’re using **GNOME Shell 51**.
+2. Download **`cosmo-v1.1.0.zip`** from the [release assets](https://github.com/somesh-opps/cosmo/releases/tag/v1.1.0). The automatic source archives have a different layout.
+3. Run the install command as your usual desktop user.
 
 ```bash
-gnome-extensions install ~/Downloads/cosmo-v1.0.0.zip
+gnome-extensions install ~/Downloads/cosmo-v1.1.0.zip
 ```
 
-Log out of GNOME and log back in, then enable Cosmo:
+Save your work, log out of GNOME and log back in. Then enable Cosmo.
 
 ```bash
 gnome-extensions enable cosmo@somesh-opps.github.io
 ```
 
-You can verify the result with:
+### Upgrading from v1.0.0
+
+If you installed Cosmo from a release ZIP, download the new ZIP and run the following command. Save your work, log out and log back in to load the update.
+
+```bash
+gnome-extensions install --force ~/Downloads/cosmo-v1.1.0.zip
+```
+
+If your extension directory is a symlink to a development checkout, update the checkout and run `glib-compile-schemas --strict schemas/` from its root instead. Restart your development session.
+
+## Controls
+
+| Action | Mouse or keyboard |
+| --- | --- |
+| Pet Cosmo | Left-click while he’s sitting |
+| Wake Cosmo | Left-click while he’s sleeping |
+| Show hearts | Left-click while he’s walking |
+| Play fetch | Right-click while he’s sitting, aim with the pointer, then left-click to throw |
+| Cancel aiming | Right-click or press <kbd>Esc</kbd> |
+
+If the ball looks dim and the throw doesn’t launch, aim farther left or right. Cosmo needs room to run.
+
+## Preferences
+
+Open Cosmo’s settings in the Extensions app or run this command.
+
+```bash
+gnome-extensions prefs cosmo@somesh-opps.github.io
+```
+
+### General
+
+| Setting | Choices | Default |
+| --- | --- | --- |
+| Puppy size | Small, Normal, Large, Extra Large | Normal (96 px) |
+| Walking pace | Slow, Normal, Brisk | Normal (45 px/s) |
+| Walking frequency | Occasional, Normal, Frequent | 8–20 seconds between walks |
+| Nap frequency | Occasional, Normal, Frequent | 3–6 minutes awake |
+| Nap length | Short, Normal, Long | 1–3 minutes asleep |
+
+Cosmo finishes his walk or game before changing size or settling down for a nap. A new pace takes effect on his next walk. Fetch keeps its usual speed. Changing nap length leaves the current nap undisturbed.
+
+For a quieter desktop, try **Small** and **Occasional** walks. For a more active puppy, try **Brisk** and **Frequent** walks.
+
+### Animations
+
+- **While sitting** — Switch breathing, blinking, tail wagging and head tilts on or off individually.
+- **While sleeping** — Choose whether Cosmo breathes gently and shows floating Zzz.
+- **Petting and play** — Show or hide floating hearts.
+
+All seven switches start on. If you disable animations in GNOME, Cosmo stays still until you enable them again.
+
+To restore all 12 preferences, open **General → Reset to Defaults…** and confirm with **Reset**. Choose **Cancel** to keep your choices.
+
+## Managing Cosmo
+
+Check whether Cosmo is active.
 
 ```bash
 gnome-extensions info cosmo@somesh-opps.github.io
 ```
 
-## Upgrading
-
-To upgrade, download **`cosmo-v1.0.0.zip`** and install it with the force option:
-
-```bash
-gnome-extensions install --force ~/Downloads/cosmo-v1.0.0.zip
-```
-
-Log out and back in if GNOME requires it, then confirm that Cosmo is enabled.
-
-## Disabling
-
-Temporarily hide Cosmo until you enable him again:
+Hide Cosmo until you enable him again.
 
 ```bash
 gnome-extensions disable cosmo@somesh-opps.github.io
 ```
 
-## Uninstalling
-
-Remove Cosmo completely:
+Uninstall the extension.
 
 ```bash
 gnome-extensions uninstall cosmo@somesh-opps.github.io
 ```
-
-## Compatibility
-
-Cosmo is designed for **GNOME Shell 51** and has been tested on **Arch Linux with Wayland**.
-
-If GNOME's animation preference is disabled, Cosmo remains still until animations are enabled again.
-
-## Roadmap
-
-Future releases may add more customization, additional pet interactions, and further animation improvements.
 
 ## License
 

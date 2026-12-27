@@ -4,8 +4,8 @@
     "settings-schema": "org.gnome.shell.extensions.cosmo",
     "gettext-domain": "cosmo@somesh-opps.github.io",
     "shell-version": ["51"],
-    "version": 6,
-    "version-name": "1.0.0",
-    "description": "An interactive desktop puppy for GNOME Shell. Watch Cosmo wander, nap, and wag his tail, or pet him and play fetch.",
+    "version": 7,
+    "version-name": "1.1.0",
+    "description": "A desktop puppy for GNOME Shell. Pet Cosmo, play fetch, or let him wander and nap. Choose his size, walking pace, nap schedule and animations.",
     "url": "https://github.com/somesh-opps/cosmo"
 }
