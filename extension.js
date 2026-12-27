@@ -38,6 +38,50 @@ const SLEEP_POSE_SCALE_Y = 0.75;
 
 export default class CosmoExtension extends Extension {
     enable() {
+        this._containerAttached = false;
+        const images = this._validateAssets();
+        try {
+            this._enableCosmo(images);
+        } catch (error) {
+            try {
+                this._cleanup();
+            } catch (cleanupError) {
+                console.error('Cosmo startup cleanup failed', cleanupError);
+            }
+            throw error;
+        }
+    }
+
+    _validateAssets() {
+        const missing = [];
+        const check = path => {
+            const file = this.dir.resolve_relative_path(path);
+            if (!file.query_exists(null))
+                missing.push(path);
+            return file;
+        };
+
+        const images = {
+            head: check('assets/puppy-head.png'),
+            blink: check('assets/puppy-head-blink.png'),
+            torso: check('assets/puppy-torso.png'),
+            tail: check('assets/puppy-tail.png'),
+            sleeping: check('assets/puppy-sleep.png'),
+        };
+        check('assets/ball.png');
+        check('assets/bite.svg');
+        for (let i = 1; i <= 8; i++)
+            check(`assets/walking/walk-0${i}.png`);
+        // PickupAnimation reuses these four poses for the return motion.
+        for (let i = 1; i <= 4; i++)
+            check(`assets/pickup/pickup-0${i}.png`);
+
+        if (missing.length)
+            throw new Error(`Missing Cosmo assets: ${missing.join(', ')}`);
+        return images;
+    }
+
+    _enableCosmo(images) {
         this.movement = null;
         this.movementFrameId = 0;
         this.movementCompletedId = 0;
@@ -84,28 +128,11 @@ export default class CosmoExtension extends Extension {
         );
         console.log(`Cosmo state: ${this.behaviorManager.currentState}`);
 
-        const headFile = this.dir.resolve_relative_path('assets/puppy-head.png');
-        const blinkFile = this.dir.resolve_relative_path('assets/puppy-head-blink.png');
-        const torsoFile = this.dir.resolve_relative_path('assets/puppy-torso.png');
-        const tailFile = this.dir.resolve_relative_path('assets/puppy-tail.png');
-        const sleepingFile = this.dir.resolve_relative_path('assets/puppy-sleep.png');
-
-        if (!headFile.query_exists(null))
-            throw new Error('Missing puppy head image: ' + headFile.get_path());
-        if (!blinkFile.query_exists(null))
-            throw new Error('Missing puppy head blink image: ' + blinkFile.get_path());
-        if (!torsoFile.query_exists(null))
-            throw new Error('Missing puppy torso image: ' + torsoFile.get_path());
-        if (!tailFile.query_exists(null))
-            throw new Error('Missing puppy tail image: ' + tailFile.get_path());
-        if (!sleepingFile.query_exists(null))
-            throw new Error('Missing sleeping puppy image: ' + sleepingFile.get_path());
-
-        this.openEyesIcon = new Gio.FileIcon({file: headFile});
-        this.blinkIcon = new Gio.FileIcon({file: blinkFile});
-        this.torsoIcon = new Gio.FileIcon({file: torsoFile});
-        this.tailIcon = new Gio.FileIcon({file: tailFile});
-        this.sleepingIcon = new Gio.FileIcon({file: sleepingFile});
+        this.openEyesIcon = new Gio.FileIcon({file: images.head});
+        this.blinkIcon = new Gio.FileIcon({file: images.blink});
+        this.torsoIcon = new Gio.FileIcon({file: images.torso});
+        this.tailIcon = new Gio.FileIcon({file: images.tail});
+        this.sleepingIcon = new Gio.FileIcon({file: images.sleeping});
 
         this.pet = new St.Widget({
             layout_manager: new Clutter.FixedLayout(),
@@ -231,10 +258,6 @@ export default class CosmoExtension extends Extension {
 
         const layout = Main.layoutManager;
 
-        layout.addChrome(this.container, {
-            affectsStruts: false,
-            trackFullscreen: true,
-        });
         this.ball = new Ball(
             this.dir,
             layout,
@@ -283,6 +306,11 @@ export default class CosmoExtension extends Extension {
             () => this._onAimingEnded()
         );
 
+        layout.addChrome(this.container, {
+            affectsStruts: false,
+            trackFullscreen: true,
+        });
+        this._containerAttached = true;
         this.monitorId = layout.connect(
             'monitors-changed',
             () => this._onMonitorsChanged()
@@ -1518,6 +1546,11 @@ export default class CosmoExtension extends Extension {
     }
 
     disable() {
+        this._cleanup();
+        console.log('Cosmo disabled');
+    }
+
+    _cleanup() {
         const layout = Main.layoutManager;
 
         if (this.settingsId)
@@ -1599,26 +1632,37 @@ export default class CosmoExtension extends Extension {
         this.screenShield = null;
 
         if (this.walking) {
-            if (this.container)
+            if (this.container && this.walking.actor.get_parent() === this.container)
                 this.container.remove_child(this.walking.actor);
             this.walking.destroy();
             this.walking = null;
         }
 
+        // On early failure some actors may not yet belong to their parent.
+        for (const actor of [this.tail, this.torso, this.head, this.pet, this.sleepingActor]) {
+            if (actor && !actor.get_parent())
+                actor.destroy();
+        }
+
         if (this.container) {
             if (this.clickId)
                 this.container.disconnect(this.clickId);
-            this.clickId = 0;
-            layout.removeChrome(this.container);
+            if (this._containerAttached)
+                layout.removeChrome(this.container);
             this.container.destroy();
-            this.container = null;
-            this.pet = null;
-            this.sleepingActor = null;
-            this.tail = null;
-            this.torso = null;
-            this.head = null;
         }
-
-        console.log('Cosmo disabled');
+        this.clickId = 0;
+        this._containerAttached = false;
+        this.container = null;
+        this.pet = null;
+        this.sleepingActor = null;
+        this.tail = null;
+        this.torso = null;
+        this.head = null;
+        this.openEyesIcon = null;
+        this.blinkIcon = null;
+        this.torsoIcon = null;
+        this.tailIcon = null;
+        this.sleepingIcon = null;
     }
 }
