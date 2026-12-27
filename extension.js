@@ -37,8 +37,12 @@ const MAX_WALK_DISTANCE = 500;
 const WALK_SPEEDS = [30, 45, 60];
 const NORMAL_WALK_SPEED = WALK_SPEEDS[1];
 const CHASE_SPEED = 180;
-const MIN_IDLE_DURATION = 8000;
-const MAX_IDLE_DURATION = 20000;
+// Rest intervals in milliseconds, in the same order as the preferences row.
+const WALK_INTERVALS = [
+    [30000, 60000],
+    [8000, 20000],
+    [4000, 8000],
+];
 const SLEEP_POSE_SCALE_Y = 0.75;
 const BREATH_PERIOD_MS = 3000;
 const BREATH_STEP_MS = 50;
@@ -92,6 +96,7 @@ export default class CosmoExtension extends Extension {
         this._cosmoSettings = this.getSettings();
         this._puppySize = 0;
         this._sizeChangedId = 0;
+        this._frequencyChangedId = 0;
         this.idleTimerId = 0;
         this.chaseDelayTimerId = 0;
         this.ballInUse = false;
@@ -342,6 +347,14 @@ export default class CosmoExtension extends Extension {
         this._sizeChangedId = this._cosmoSettings.connect(
             'changed::puppy-size',
             () => this._syncPuppySize()
+        );
+        this._frequencyChangedId = this._cosmoSettings.connect(
+            'changed::walking-frequency',
+            () => {
+                // Only replace a pending walk. Other activities schedule their own rest.
+                if (this.idleTimerId)
+                    this._scheduleNextWalk();
+            }
         );
         this._syncPuppySize();
         this.place();
@@ -822,9 +835,9 @@ export default class CosmoExtension extends Extension {
             this._isCelebratingActive() || this.aiming.active)
             return;
 
-        const duration = MIN_IDLE_DURATION + Math.floor(
-            Math.random() * (MAX_IDLE_DURATION - MIN_IDLE_DURATION + 1)
-        );
+        const frequency = this._cosmoSettings.get_uint('walking-frequency');
+        const [min, max] = WALK_INTERVALS[frequency] ?? WALK_INTERVALS[1];
+        const duration = min + Math.floor(Math.random() * (max - min + 1));
         this.idleTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
             duration,
@@ -1571,6 +1584,9 @@ export default class CosmoExtension extends Extension {
         if (this._sizeChangedId)
             this._cosmoSettings.disconnect(this._sizeChangedId);
         this._sizeChangedId = 0;
+        if (this._frequencyChangedId)
+            this._cosmoSettings.disconnect(this._frequencyChangedId);
+        this._frequencyChangedId = 0;
         this._cosmoSettings = null;
 
         if (this.sleepScheduler) {

@@ -36,7 +36,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
 
         const walks = new Adw.PreferencesGroup({
             title: _('Daily walks'),
-            description: _('Changes apply on the next walk. Cosmo keeps his usual speed during fetch.'),
+            description: _('Pace changes apply on the next walk. Fetch keeps its usual speed.'),
         });
         page.add(walks);
 
@@ -53,8 +53,27 @@ export default class CosmoPreferences extends ExtensionPreferences {
         }));
         walks.add(pace);
 
+        const frequency = new Adw.ComboRow({
+            title: _('Walking frequency'),
+            subtitle: _('How long Cosmo rests between walks'),
+            model: Gtk.StringList.new([
+                _('Occasional (30–60 s)'),
+                _('Normal (8–20 s)'),
+                _('Frequent (4–8 s)'),
+            ]),
+        });
+        frequency.add_prefix(new Gtk.Image({
+            icon_name: 'alarm-symbolic',
+            pixel_size: 24,
+            margin_start: 12,
+            margin_end: 12,
+        }));
+        walks.add(frequency);
+
         window._cosmoSettings = this.getSettings();
         window._cosmoSettings.bind('puppy-size', size, 'selected', Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('walking-pace', pace, 'selected', Gio.SettingsBindFlags.DEFAULT);
+        window._cosmoSettings.bind('walking-frequency', frequency, 'selected',
+            Gio.SettingsBindFlags.DEFAULT);
     }
 }
