@@ -41,6 +41,10 @@ export class Ball {
         return this._active;
     }
 
+    isTooClose(startX, targetX) {
+        return Math.abs(targetX - startX) < MIN_TRAVEL_DISTANCE;
+    }
+
     throwBall(startX, groundY, targetX, monitor) {
         if (this._destroyed || this._active ||
             !St.Settings.get().enable_animations || !monitor ||
@@ -51,10 +55,10 @@ export class Ball {
         const maxX = monitor.x + monitor.width - BALL_SIZE;
         const x = Math.max(minX, Math.min(maxX, startX));
         const target = Math.max(minX, Math.min(maxX, targetX));
-        const distance = Math.abs(target - x);
-        if (distance < MIN_TRAVEL_DISTANCE)
+        if (this.isTooClose(x, target))
             return false;
 
+        const distance = Math.abs(target - x);
         const sign = target < x ? -1 : 1;
         const y = Math.max(
             monitor.y,

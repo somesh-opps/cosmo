@@ -9,7 +9,9 @@ const BALL_SIZE = 24;
 const AIM_TIMEOUT = 15 * 1000;
 
 export class BallAiming {
-    constructor(extensionDir, layoutManager, onTargetSelected, onAimEnded) {
+    constructor(extensionDir, layoutManager, isTooClose, onTargetSelected, onAimEnded) {
+        if (typeof isTooClose !== 'function')
+            throw new TypeError('isTooClose must be a function');
         if (typeof onTargetSelected !== 'function')
             throw new TypeError('onTargetSelected must be a function');
         if (typeof onAimEnded !== 'function')
@@ -20,6 +22,7 @@ export class BallAiming {
             throw new Error('Missing ball image: ' + file.get_path());
 
         this._layoutManager = layoutManager;
+        this._isTooClose = isTooClose;
         this._onTargetSelected = onTargetSelected;
         this._onAimEnded = onAimEnded;
         this._active = false;
@@ -36,8 +39,16 @@ export class BallAiming {
             reactive: false,
         });
         this._preview.set_size(BALL_SIZE, BALL_SIZE);
-        this._preview.set_opacity(140);
         this._preview.hide();
+
+        this._hintAttached = false;
+        this._hint = new St.Label({
+            text: 'Aim farther left or right',
+            reactive: false,
+            visible: false,
+            style: 'color: white; background-color: rgba(25, 25, 30, 0.93); ' +
+                'padding: 6px 11px; border-radius: 12px; font-weight: bold;',
+        });
 
         this._eventActor = new St.Widget({
             width: 0,
@@ -97,7 +108,7 @@ export class BallAiming {
         return true;
     }
 
-    _updateTarget(pointerX, pointerY) {
+    _updateTarget(pointerX, pointerY, attempted = false) {
         const monitor = this._monitor;
         const centerX = Math.max(
             monitor.x + BALL_SIZE / 2,
@@ -115,6 +126,35 @@ export class BallAiming {
         );
         this._targetX = centerX - BALL_SIZE / 2;
         this._preview.set_position(this._targetX, centerY - BALL_SIZE / 2);
+
+        const tooClose = this._isTooClose(this._targetX, monitor);
+        this._preview.set_opacity(tooClose ? 90 : 215);
+        if (!tooClose) {
+            this._hint.hide();
+        } else if (attempted || this._hint.visible) {
+            this._showHint(centerX, centerY);
+        }
+        return !tooClose;
+    }
+
+    _showHint(centerX, centerY) {
+        if (!this._hintAttached) {
+            this._layoutManager.addChrome(this._hint, {
+                affectsStruts: false,
+                trackFullscreen: true,
+            });
+            this._hintAttached = true;
+        }
+        this._hint.show();
+        const [, , width, height] = this._hint.get_preferred_size();
+        const monitor = this._monitor;
+        const gap = BALL_SIZE / 2 + 10;
+        const x = Math.max(monitor.x, Math.min(
+            centerX - width / 2, monitor.x + monitor.width - width
+        ));
+        const above = centerY - gap - height;
+        const y = above >= monitor.y ? above : centerY + gap;
+        this._hint.set_position(Math.round(x), Math.round(y));
     }
 
     _onEvent(event) {
@@ -135,10 +175,10 @@ export class BallAiming {
             }
             if (button === Clutter.BUTTON_PRIMARY) {
                 const [x, y] = event.get_coords();
-                this._updateTarget(x, y);
-
                 let accepted;
                 try {
+                    if (!this._updateTarget(x, y, true))
+                        break;
                     accepted = this._onTargetSelected(this._targetX);
                 } catch (error) {
                     this._finish();
@@ -146,10 +186,9 @@ export class BallAiming {
                     throw error;
                 }
 
-                if (accepted) {
-                    this._finish();
-                    this._onAimEnded(true);
-                }
+                // Other failures cannot be solved by moving the pointer.
+                this._finish();
+                this._onAimEnded(accepted);
             }
             break;
         }
@@ -188,6 +227,11 @@ export class BallAiming {
             if (grab)
                 Main.popModal(grab);
         } finally {
+            this._hint.hide();
+            if (this._hintAttached) {
+                this._layoutManager.removeChrome(this._hint);
+                this._hintAttached = false;
+            }
             this._preview.hide();
             if (this._attached) {
                 this._layoutManager.removeChrome(this._preview);
@@ -206,6 +250,8 @@ export class BallAiming {
         this._eventActor.disconnect(this._eventId);
         this._eventActor.destroy();
         this._preview.destroy();
+        this._hint.destroy();
+        this._isTooClose = null;
         this._layoutManager = null;
         this._onTargetSelected = null;
         this._onAimEnded = null;

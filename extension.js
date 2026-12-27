@@ -305,6 +305,8 @@ export default class CosmoExtension extends Extension {
         this.aiming = new BallAiming(
             this.dir,
             layout,
+            (targetX, monitor) =>
+                this.ball.isTooClose(this._getThrowStartX(targetX, monitor), targetX),
             targetX => this._throwBall(targetX),
             () => this._onAimingEnded()
         );
@@ -906,6 +908,23 @@ export default class CosmoExtension extends Extension {
         }
     }
 
+    _getThrowStartX(targetX, monitor) {
+        const minX = monitor.x;
+        const maxX = monitor.x + monitor.width - BALL_SIZE;
+        const puppyX = this.container.get_x();
+        const targetCenter = targetX + BALL_SIZE / 2;
+        const direction = targetCenter < puppyX + SIZE / 2 ? -1 : 1;
+        return Math.max(
+            minX,
+            Math.min(
+                maxX,
+                direction < 0
+                    ? puppyX - BALL_SIZE / 2
+                    : puppyX + SIZE - BALL_SIZE / 2
+            )
+        );
+    }
+
     _throwBall(targetX) {
         if (this.ballInUse || this.behaviorManager.currentState !== PetState.IDLE ||
             this.pettingActive || this._isPickupActive() ||
@@ -916,20 +935,7 @@ export default class CosmoExtension extends Extension {
         if (!monitor)
             return false;
 
-        const minX = monitor.x;
-        const maxX = monitor.x + monitor.width - BALL_SIZE;
-        const puppyX = this.container.get_x();
-        const targetCenter = targetX + BALL_SIZE / 2;
-        const direction = targetCenter < puppyX + SIZE / 2 ? -1 : 1;
-        const startX = Math.max(
-            minX,
-            Math.min(
-                maxX,
-                direction < 0
-                    ? puppyX - BALL_SIZE / 2
-                    : puppyX + SIZE - BALL_SIZE / 2
-            )
-        );
+        const startX = this._getThrowStartX(targetX, monitor);
         const groundY = this.container.get_y() + SIZE - BALL_SIZE;
         if (!this.ball.throwBall(
             startX,
