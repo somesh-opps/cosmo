@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.cosmo" path="/org/gnome/shell/extensions/cosmo/">
+    <key name="puppy-size" type="u">
+      <range min="0" max="3"/>
+      <default>1</default>
+      <summary>Puppy size</summary>
+      <description>Display Cosmo at 72, 96, 120 or 144 logical pixels, respectively.</description>
+    </key>
     <key name="walking-pace" type="u">
       <range min="0" max="2"/>
       <default>1</default>

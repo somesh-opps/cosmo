@@ -115,7 +115,8 @@ export class PickupAnimation {
         if (x === undefined) {
             const p = Math.min(1, ms / 210);
             const size = this._ball.get_width() || 24;
-            const shrink = (size - 18) * p * p * (3 - 2 * p);
+            // Match the 18 px grip inside the scaled puppy.
+            const shrink = size * (1 - 18 / 24) * p * p * (3 - 2 * p);
             this._ball.set_pivot_point(0.5, 0.5);
             this._ball.set_scale(1 - shrink / size, 1 - shrink / size);
             this._ball.set_y(this._saved.ballY + shrink / 2);

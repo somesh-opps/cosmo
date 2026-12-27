@@ -110,6 +110,8 @@ export class DroppingAnimation {
         }
 
         this._monitor = monitor;
+        this._scale = this._container.scale_x;
+        this._ballSize = BALL_SIZE * this._scale;
         this._direction = direction;
         this._saved = handoff.saved;
         this._grip = handoff.grip;
@@ -121,7 +123,7 @@ export class DroppingAnimation {
             : this._container.get_y();
         this._groundScreenY = Number.isFinite(handoff.groundY)
             ? handoff.groundY
-            : this._originY + GROUND_Y;
+            : this._originY + GROUND_Y * this._scale;
 
         this._running = true;
         this._released = false;
@@ -387,8 +389,8 @@ export class DroppingAnimation {
 
         const containerX = this._container.get_x();
         const containerY = this._container.get_y();
-        const centerX = containerX + grip.get_x() + GRIP_HALF;
-        const centerY = containerY + grip.get_y() + GRIP_HALF;
+        const centerX = containerX + (grip.get_x() + GRIP_HALF) * this._scale;
+        const centerY = containerY + (grip.get_y() + GRIP_HALF) * this._scale;
 
         grip.hide();
 
@@ -397,8 +399,8 @@ export class DroppingAnimation {
         ball.rotation_angle_z = 0;
         ball.opacity = 255;
         ball.set_position(
-            centerX - BALL_SIZE / 2,
-            centerY - BALL_SIZE / 2
+            centerX - this._ballSize / 2,
+            centerY - this._ballSize / 2
         );
         ball.show();
 
@@ -413,7 +415,7 @@ export class DroppingAnimation {
             return;
         }
 
-        let startHeight = this._groundScreenY - (centerY + GRIP_HALF);
+        let startHeight = this._groundScreenY - (centerY + GRIP_HALF * this._scale);
         if (!Number.isFinite(startHeight) || startHeight < 0)
             startHeight = 0;
 
@@ -441,7 +443,7 @@ export class DroppingAnimation {
         const totalDuration = elapsed + ROLL_DURATION / 1000;
         const desiredTravel = MIN_HORIZONTAL_TRAVEL + Math.random() *
             (MAX_HORIZONTAL_TRAVEL - MIN_HORIZONTAL_TRAVEL);
-        const maxRadius = BALL_SIZE / 2;
+        const maxRadius = this._ballSize / 2;
         const minCenter = monitor.x + maxRadius + EDGE_MARGIN;
         const maxCenter = monitor.x + monitor.width - maxRadius - EDGE_MARGIN;
         const available = this._direction > 0
@@ -514,7 +516,7 @@ export class DroppingAnimation {
         const easedGrow = growProgress * growProgress *
             (3 - 2 * growProgress);
         const scale = RELEASE_SCALE + (1 - RELEASE_SCALE) * easedGrow;
-        const radius = BALL_SIZE / 2 * scale;
+        const radius = this._ballSize / 2 * scale;
         const bottom = this._groundScreenY - height;
         let centerX = x;
         let centerY = bottom - radius;
@@ -534,12 +536,12 @@ export class DroppingAnimation {
 
         this._ballActor.set_scale(scale, scale);
         this._ballActor.set_position(
-            centerX - BALL_SIZE / 2,
-            centerY - BALL_SIZE / 2
+            centerX - this._ballSize / 2,
+            centerY - this._ballSize / 2
         );
         this._ballActor.rotation_angle_z =
             (centerX - this._ballStartX) /
-            (BALL_SIZE / 2) * 180 / Math.PI;
+            (this._ballSize / 2) * 180 / Math.PI;
     }
 
     _onPhaseCompleted() {

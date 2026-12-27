@@ -32,9 +32,15 @@ export class Ball {
             icon_size: BALL_SIZE,
             reactive: false,
         });
-        this.actor.set_size(BALL_SIZE, BALL_SIZE);
+        this.setSize(BALL_SIZE);
         this.actor.set_pivot_point(0.5, 0.5);
         this.actor.hide();
+    }
+
+    setSize(size) {
+        this.size = size;
+        this.actor.icon_size = size;
+        this.actor.set_size(size, size);
     }
 
     get active() {
@@ -52,7 +58,7 @@ export class Ball {
             return false;
 
         const minX = monitor.x;
-        const maxX = monitor.x + monitor.width - BALL_SIZE;
+        const maxX = monitor.x + monitor.width - this.size;
         const x = Math.max(minX, Math.min(maxX, startX));
         const target = Math.max(minX, Math.min(maxX, targetX));
         if (this.isTooClose(x, target))
@@ -63,7 +69,7 @@ export class Ball {
         const y = Math.max(
             monitor.y,
             Math.min(
-                monitor.y + monitor.height - BALL_SIZE,
+                monitor.y + monitor.height - this.size,
                 groundY
             )
         );
@@ -164,12 +170,12 @@ export class Ball {
 
         x = Math.max(
             this._monitor.x,
-            Math.min(this._monitor.x + this._monitor.width - BALL_SIZE, x)
+            Math.min(this._monitor.x + this._monitor.width - this.size, x)
         );
         const y = Math.max(this._monitor.y, this._groundY - height);
         this.actor.set_position(x, y);
         this.actor.rotation_angle_z =
-            (x - this._startX) / (BALL_SIZE / 2) * 180 / Math.PI;
+            (x - this._startX) / (this.size / 2) * 180 / Math.PI;
     }
 
     stop() {

@@ -23,7 +23,7 @@ export class HeartEffects {
         this._destroyed = false;
     }
 
-    spawn(containerX, containerY, direction) {
+    spawn(containerX, containerY, direction, scale = 1) {
         if (this._destroyed || this._onCooldown ||
             !St.Settings.get().enable_animations)
             return;
@@ -46,7 +46,7 @@ export class HeartEffects {
             const actor = new St.Label({
                 text: '♥',
                 style: [
-                    `font-size: ${size}px; color: ${COLORS[index]};`,
+                    `font-size: ${Math.round(size * scale)}px; color: ${COLORS[index]};`,
                     'text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);',
                 ].join(' '),
                 reactive: false,
@@ -58,12 +58,11 @@ export class HeartEffects {
 
             const heart = {
                 actor,
-                x: containerX + (direction < 0 ? 32 : 52) +
-                    Math.random() * 12,
-                y: containerY - 4,
-                drift: direction * 6 + (Math.random() * 2 - 1) * 10,
-                distance: MIN_FLOAT_DISTANCE +
-                    Math.random() * (MAX_FLOAT_DISTANCE - MIN_FLOAT_DISTANCE),
+                x: containerX + ((direction < 0 ? 32 : 52) + Math.random() * 12) * scale,
+                y: containerY - 4 * scale,
+                drift: (direction * 6 + (Math.random() * 2 - 1) * 10) * scale,
+                distance: (MIN_FLOAT_DISTANCE +
+                    Math.random() * (MAX_FLOAT_DISTANCE - MIN_FLOAT_DISTANCE)) * scale,
                 duration: MIN_DURATION +
                     Math.floor(Math.random() * (MAX_DURATION - MIN_DURATION + 1)),
                 staggerTimerId: 0,

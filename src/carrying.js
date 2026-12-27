@@ -105,7 +105,7 @@ export class CarryingAnimation {
                 saved,
                 originX: this._container.get_x(),
                 originY: this._container.get_y(),
-                groundY: this._container.get_y() + SIZE,
+                groundY: this._container.get_y() + SIZE * this._container.scale_y,
                 gripCenterX: saved.grip.get_x() + GRIP_HALF,
                 gripCenterY: saved.grip.get_y() + GRIP_HALF,
             };

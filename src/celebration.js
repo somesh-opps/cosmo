@@ -150,7 +150,8 @@ export class CelebrationAnimation {
         this._heartEffects.spawn(
             this._container.get_x(),
             this._container.get_y(),
-            direction < 0 ? -1 : 1
+            direction < 0 ? -1 : 1,
+            this._container.scale_x
         );
     }
 

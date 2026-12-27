@@ -11,6 +11,29 @@ export default class CosmoPreferences extends ExtensionPreferences {
         });
         window.add(page);
 
+        const appearance = new Adw.PreferencesGroup({
+            title: _('Appearance'),
+            description: _('During walks and fetch, size changes wait until Cosmo finishes.'),
+        });
+        page.add(appearance);
+
+        const size = new Adw.ComboRow({
+            title: _('Puppy size'),
+            model: Gtk.StringList.new([
+                _('Small (72 px)'), _('Normal (96 px)'),
+                _('Large (120 px)'), _('Extra Large (144 px)'),
+            ]),
+        });
+        size.add_prefix(new Gtk.Image({
+            gicon: new Gio.FileIcon({
+                file: this.dir.resolve_relative_path('assets/puppy-sleep.png'),
+            }),
+            pixel_size: 48,
+            margin_top: 6,
+            margin_bottom: 6,
+        }));
+        appearance.add(size);
+
         const walks = new Adw.PreferencesGroup({
             title: _('Daily walks'),
             description: _('Changes apply on the next walk. Cosmo keeps his usual speed during fetch.'),
@@ -31,6 +54,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
         walks.add(pace);
 
         window._cosmoSettings = this.getSettings();
+        window._cosmoSettings.bind('puppy-size', size, 'selected', Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('walking-pace', pace, 'selected', Gio.SettingsBindFlags.DEFAULT);
     }
 }

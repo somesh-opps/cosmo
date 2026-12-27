@@ -22,7 +22,10 @@ import {SleepScheduler} from './src/sleep.js';
 import {SleepEffects} from './src/sleep-effects.js';
 import {WalkingAnimation} from './src/walking.js';
 
+// Sprite coordinates stay in the original 96 px space. Screen positions use
+// the selected size, including the separate ball and preview actors.
 const SIZE = 96;
+const PUPPY_SIZES = [72, SIZE, 120, 144];
 const BALL_SIZE = 24;
 const MIN_CHASE_DELAY = 300;
 const MAX_CHASE_DELAY = 500;
@@ -87,6 +90,8 @@ export default class CosmoExtension extends Extension {
 
     _enableCosmo(images) {
         this._cosmoSettings = this.getSettings();
+        this._puppySize = 0;
+        this._sizeChangedId = 0;
         this.idleTimerId = 0;
         this.chaseDelayTimerId = 0;
         this.ballInUse = false;
@@ -334,14 +339,54 @@ export default class CosmoExtension extends Extension {
             () => this._syncActivity()
         );
 
+        this._sizeChangedId = this._cosmoSettings.connect(
+            'changed::puppy-size',
+            () => this._syncPuppySize()
+        );
+        this._syncPuppySize();
         this.place();
         this._syncActivity();
+    }
+
+    _syncPuppySize() {
+        // Keep the current trip's destination, grip and physics in one scale.
+        const state = this.behaviorManager.currentState;
+        if (this.ballInUse || this.aiming.active ||
+            (state !== PetState.IDLE && state !== PetState.SLEEPING))
+            return;
+
+        const size = PUPPY_SIZES[this._cosmoSettings.get_uint('puppy-size')] ?? SIZE;
+        if (size === this._puppySize)
+            return;
+
+        const previous = this._puppySize;
+        this._puppySize = size;
+        const scale = size / SIZE;
+        this.container.set_scale(scale, scale);
+        this.ball.setSize(BALL_SIZE * scale);
+        // Leave enough room for the muzzle even at the edge of the screen.
+        this.aiming.setBallSize(this.ball.size, (PICKUP_SIZE - PICKUP_GROUND_X) * scale);
+        if (!previous)
+            return;
+
+        // Preserve the centre of the paws, except where a monitor edge limits it.
+        const m = Main.layoutManager.primaryMonitor;
+        if (!m)
+            return;
+        const x = this.container.get_x() + (previous - size) / 2;
+        this.container.set_position(
+            Math.max(m.x, Math.min(x, m.x + m.width - size)),
+            m.y + m.height - size - BOTTOM
+        );
     }
 
     _onStateChanged(newState, previousState) {
         // Resetting to idle while locked must not start a wake transition.
         if (this.screenShield?.locked)
             return;
+
+        if (newState === PetState.IDLE || newState === PetState.SLEEPING)
+            this._syncPuppySize();
 
         if (newState === PetState.WALKING) {
             this._stopIdleTimer();
@@ -432,7 +477,8 @@ export default class CosmoExtension extends Extension {
         this.heartEffects.spawn(
             this.container.get_x(),
             this.container.get_y(),
-            this.walking.actor.scale_x < 0 ? -1 : 1
+            this.walking.actor.scale_x < 0 ? -1 : 1,
+            this.container.scale_x
         );
     }
 
@@ -661,6 +707,7 @@ export default class CosmoExtension extends Extension {
             this.behaviorManager.setState(PetState.IDLE);
         else if (!locked)
             this._enterIdle();
+        this._syncPuppySize();
     }
 
     _getRandomWalkingDestination() {
@@ -671,7 +718,7 @@ export default class CosmoExtension extends Extension {
         const minX = monitor.x + RIGHT;
         const maxX = Math.max(
             minX,
-            monitor.x + monitor.width - SIZE - RIGHT
+            monitor.x + monitor.width - this._puppySize - RIGHT
         );
         const startX = this.container.get_x();
         const leftSpace = Math.max(0, startX - minX);
@@ -828,6 +875,7 @@ export default class CosmoExtension extends Extension {
         this._cancelBallThrow();
         this._stopIdleTimer();
         this.walking.stop();
+        this._syncPuppySize();
         this.place();
 
         if (this.behaviorManager.currentState === PetState.WALKING ||
@@ -870,6 +918,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _onAimingEnded() {
+        this._syncPuppySize();
         if (this.screenShield?.locked ||
             this.behaviorManager.currentState !== PetState.IDLE ||
             !this.settings.enable_animations)
@@ -885,17 +934,17 @@ export default class CosmoExtension extends Extension {
 
     _getThrowStartX(targetX, monitor) {
         const minX = monitor.x;
-        const maxX = monitor.x + monitor.width - BALL_SIZE;
+        const maxX = monitor.x + monitor.width - this.ball.size;
         const puppyX = this.container.get_x();
-        const targetCenter = targetX + BALL_SIZE / 2;
-        const direction = targetCenter < puppyX + SIZE / 2 ? -1 : 1;
+        const targetCenter = targetX + this.ball.size / 2;
+        const direction = targetCenter < puppyX + this._puppySize / 2 ? -1 : 1;
         return Math.max(
             minX,
             Math.min(
                 maxX,
                 direction < 0
-                    ? puppyX - BALL_SIZE / 2
-                    : puppyX + SIZE - BALL_SIZE / 2
+                    ? puppyX - this.ball.size / 2
+                    : puppyX + this._puppySize - this.ball.size / 2
             )
         );
     }
@@ -911,7 +960,7 @@ export default class CosmoExtension extends Extension {
             return false;
 
         const startX = this._getThrowStartX(targetX, monitor);
-        const groundY = this.container.get_y() + SIZE - BALL_SIZE;
+        const groundY = this.container.get_y() + this._puppySize - this.ball.size;
         if (!this.ball.throwBall(
             startX,
             groundY,
@@ -989,14 +1038,14 @@ export default class CosmoExtension extends Extension {
 
         const puppyX = this.container.get_x();
         const ballX = this.ball.actor.get_x();
-        const ballCenter = ballX + BALL_SIZE / 2;
-        const direction = ballCenter < puppyX + SIZE / 2 ? -1 : 1;
+        const ballCenter = ballX + this.ball.size / 2;
+        const direction = ballCenter < puppyX + this._puppySize / 2 ? -1 : 1;
         const contactX = direction < 0
             ? PICKUP_SIZE - PICKUP_GROUND_X
             : PICKUP_GROUND_X;
-        const destinationX = ballCenter - contactX;
+        const destinationX = ballCenter - contactX * this.container.scale_x;
         const minX = monitor.x;
-        const maxX = Math.max(minX, monitor.x + monitor.width - SIZE);
+        const maxX = Math.max(minX, monitor.x + monitor.width - this._puppySize);
 
         return {
             x: Math.max(minX, Math.min(maxX, destinationX)),
@@ -1032,8 +1081,8 @@ export default class CosmoExtension extends Extension {
         if (this.chaseDirection === -1 || this.chaseDirection === 1)
             return this.chaseDirection;
 
-        const puppyCenter = this.container.get_x() + SIZE / 2;
-        const ballCenter = this.ball.actor.get_x() + BALL_SIZE / 2;
+        const puppyCenter = this.container.get_x() + this._puppySize / 2;
+        const ballCenter = this.ball.actor.get_x() + this.ball.size / 2;
         return ballCenter < puppyCenter ? -1 : 1;
     }
 
@@ -1503,8 +1552,8 @@ export default class CosmoExtension extends Extension {
         if (!m) return;
 
         this.container.set_position(
-            m.x + m.width - SIZE - RIGHT,
-            m.y + m.height - SIZE - BOTTOM
+            m.x + m.width - this._puppySize - RIGHT,
+            m.y + m.height - this._puppySize - BOTTOM
         );
     }
 
@@ -1519,6 +1568,9 @@ export default class CosmoExtension extends Extension {
             this.settings.disconnect(this.settingsId);
         this.settingsId = 0;
         this.settings = null;
+        if (this._sizeChangedId)
+            this._cosmoSettings.disconnect(this._sizeChangedId);
+        this._sizeChangedId = 0;
         this._cosmoSettings = null;
 
         if (this.sleepScheduler) {

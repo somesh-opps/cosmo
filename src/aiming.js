@@ -38,7 +38,7 @@ export class BallAiming {
             icon_size: BALL_SIZE,
             reactive: false,
         });
-        this._preview.set_size(BALL_SIZE, BALL_SIZE);
+        this.setBallSize(BALL_SIZE);
         this._preview.hide();
 
         this._hintAttached = false;
@@ -61,6 +61,13 @@ export class BallAiming {
             (_actor, event) => this._onEvent(event)
         );
         Main.uiGroup.add_child(this._eventActor);
+    }
+
+    setBallSize(size, edgeInset = size / 2) {
+        this._edgeInset = Math.max(size / 2, edgeInset);
+        this._ballSize = size;
+        this._preview.icon_size = size;
+        this._preview.set_size(size, size);
     }
 
     get active() {
@@ -111,21 +118,21 @@ export class BallAiming {
     _updateTarget(pointerX, pointerY, attempted = false) {
         const monitor = this._monitor;
         const centerX = Math.max(
-            monitor.x + BALL_SIZE / 2,
+            monitor.x + this._edgeInset,
             Math.min(
-                monitor.x + monitor.width - BALL_SIZE / 2,
+                monitor.x + monitor.width - this._edgeInset,
                 pointerX
             )
         );
         const centerY = Math.max(
-            monitor.y + BALL_SIZE / 2,
+            monitor.y + this._ballSize / 2,
             Math.min(
-                monitor.y + monitor.height - BALL_SIZE / 2,
+                monitor.y + monitor.height - this._ballSize / 2,
                 pointerY
             )
         );
-        this._targetX = centerX - BALL_SIZE / 2;
-        this._preview.set_position(this._targetX, centerY - BALL_SIZE / 2);
+        this._targetX = centerX - this._ballSize / 2;
+        this._preview.set_position(this._targetX, centerY - this._ballSize / 2);
 
         const tooClose = this._isTooClose(this._targetX, monitor);
         this._preview.set_opacity(tooClose ? 90 : 215);
@@ -148,7 +155,7 @@ export class BallAiming {
         this._hint.show();
         const [, , width, height] = this._hint.get_preferred_size();
         const monitor = this._monitor;
-        const gap = BALL_SIZE / 2 + 10;
+        const gap = this._ballSize / 2 + 10;
         const x = Math.max(monitor.x, Math.min(
             centerX - width / 2, monitor.x + monitor.width - width
         ));
