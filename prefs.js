@@ -149,5 +149,49 @@ export default class CosmoPreferences extends ExtensionPreferences {
         addGroup(_('Petting and play'), [
             ['show-hearts', _('Floating hearts')],
         ]);
+
+        const resetGroup = new Adw.PreferencesGroup();
+        const reset = new Adw.ButtonRow({
+            title: _('Reset to Defaults…'),
+            start_icon_name: 'edit-undo-symbolic',
+        });
+        reset.connect('activated', () => this._confirmReset(window));
+        resetGroup.add(reset);
+        page.add(resetGroup);
+    }
+
+    _confirmReset(window) {
+        const dialog = new Adw.AlertDialog({
+            heading: _('Reset Cosmo’s preferences?'),
+            body: _('This restores the default puppy size, walks, naps and animations.'),
+        });
+        dialog.add_response('cancel', _('Cancel'));
+        dialog.add_response('reset', _('Reset'));
+        dialog.set_default_response('cancel');
+        dialog.set_close_response('cancel');
+        dialog.set_response_appearance('reset', Adw.ResponseAppearance.DESTRUCTIVE);
+
+        dialog.connect('response', (_dialog, response) => {
+            if (response !== 'reset')
+                return;
+
+            const settings = window._cosmoSettings;
+            let skipped = false;
+            for (const key of settings.settings_schema.list_keys()) {
+                if (settings.get_user_value(key) === null)
+                    continue;
+                if (settings.is_writable(key))
+                    settings.reset(key);
+                else
+                    skipped = true;
+            }
+
+            window.add_toast(new Adw.Toast({
+                title: skipped
+                    ? _('Some preferences are locked and could not be reset')
+                    : _('Cosmo’s preferences have been reset'),
+            }));
+        });
+        dialog.present(window);
     }
 }
