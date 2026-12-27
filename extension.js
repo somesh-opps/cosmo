@@ -125,7 +125,6 @@ export default class CosmoExtension extends Extension {
             () => this._requestSleep(),
             () => this._wakeFromSleep()
         );
-        console.log(`Cosmo state: ${this.behaviorManager.currentState}`);
 
         this.openEyesIcon = new Gio.FileIcon({file: images.head});
         this.blinkIcon = new Gio.FileIcon({file: images.blink});
@@ -334,16 +333,12 @@ export default class CosmoExtension extends Extension {
 
         this.place();
         this._syncActivity();
-
-        console.log('Cosmo enabled');
     }
 
     _onStateChanged(newState, previousState) {
         // Resetting to idle while locked must not start a wake transition.
         if (this.screenShield?.locked)
             return;
-
-        console.log(`Cosmo state changed: ${previousState} -> ${newState}`);
 
         if (newState === PetState.WALKING) {
             this._stopIdleTimer();
@@ -1510,7 +1505,6 @@ export default class CosmoExtension extends Extension {
 
     disable() {
         this._cleanup();
-        console.log('Cosmo disabled');
     }
 
     _cleanup() {
