@@ -12,16 +12,26 @@ const MAX_FLOAT_DISTANCE = 65;
 const MIN_DURATION = 1000;
 const MAX_DURATION = 1500;
 const MAX_DRIFT = 16;
+const PANDA_COLORS = ['#0089EE', '#52C7FF', '#FFFFFF'];
 const COLORS = ['#FF4D6D', '#FF758F', '#FFB3C6'];
 
 export class HeartEffects {
     constructor(layoutManager) {
         this._layoutManager = layoutManager;
         this._enabled = true;
+        this._colors = COLORS;
         this._hearts = new Set();
         this._cooldownTimerId = 0;
         this._onCooldown = false;
         this._destroyed = false;
+    }
+
+    setPanda(panda) {
+        const colors = panda ? PANDA_COLORS : COLORS;
+        if (colors === this._colors)
+            return;
+        this.stop();
+        this._colors = colors;
     }
 
     setEnabled(enabled) {
@@ -53,7 +63,7 @@ export class HeartEffects {
             const actor = new St.Label({
                 text: '♥',
                 style: [
-                    `font-size: ${Math.round(size * scale)}px; color: ${COLORS[index]};`,
+                    `font-size: ${Math.round(size * scale)}px; color: ${this._colors[index]};`,
                     'text-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);',
                 ].join(' '),
                 reactive: false,

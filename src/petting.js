@@ -20,6 +20,11 @@ export class PettingReaction {
         this._baseTailAngle = 0;
     }
 
+    setEyes(openEyesIcon, closedEyesIcon) {
+        this._openEyesIcon = openEyesIcon;
+        this._closedEyesIcon = closedEyesIcon;
+    }
+
     get active() {
         return this._timeline !== null;
     }
@@ -44,12 +49,12 @@ export class PettingReaction {
                 ? progress * 2
                 : (progress - 0.5) * 2;
             const bounce = Math.sin(bouncePhase * Math.PI);
-            const lift = bounce * bounce * (firstBounce ? 6 : 3);
+            const lift = bounce * bounce * (this.panda ? 2 : (firstBounce ? 6 : 3));
 
             this._pet.translation_y = this._baseTranslationY - lift;
             this._tail.rotation_angle_z = this._baseTailAngle +
-                Math.sin(progress * Math.PI * 2 * TAIL_WAG_CYCLES) *
-                TAIL_WAG_ANGLE;
+                (this.panda ? -18 * bounce * bounce :
+                    Math.sin(progress * Math.PI * 2 * TAIL_WAG_CYCLES) * TAIL_WAG_ANGLE);
         });
         this._completedId = this._timeline.connect('completed', () => {
             this._finish(true);

@@ -58,6 +58,11 @@ export class CelebrationAnimation {
         this._baseTailRotation = 0;
     }
 
+    setEyes(openEyesIcon, closedEyesIcon) {
+        this._openEyesIcon = openEyesIcon;
+        this._closedEyesIcon = closedEyesIcon;
+    }
+
     get active() {
         return this._timeline !== null;
     }
@@ -172,7 +177,8 @@ export class CelebrationAnimation {
         const tailAngle = Math.sin(
             progress * 2 * Math.PI * TAIL_WAG_CYCLES
         ) * TAIL_WAG_ANGLE * easedFade;
-        this._tail.rotation_angle_z = this._baseTailRotation + tailAngle;
+        this._tail.rotation_angle_z = this._baseTailRotation +
+            (this.panda ? -10 * (1 - Math.cos(6 * Math.PI * progress)) * easedFade : tailAngle);
 
         const tiltAngle = Math.sin(progress * Math.PI) * HEAD_TILT_ANGLE;
         this._head.rotation_angle_z = this._baseHeadRotation + tiltAngle;

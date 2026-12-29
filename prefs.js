@@ -13,25 +13,30 @@ export default class CosmoPreferences extends ExtensionPreferences {
 
         const appearance = new Adw.PreferencesGroup({
             title: _('Appearance'),
-            description: _('During walks and fetch, size changes wait until Cosmo finishes.'),
+            description: _('Cosmo finishes a walk or game before changing pets or size.'),
         });
         page.add(appearance);
 
+        const pet = new Adw.ComboRow({
+            title: _('Pet'),
+            model: Gtk.StringList.new([_('Dog'), _('Panda')]),
+        });
+        const makePreview = row => {
+            const image = new Gtk.Image({pixel_size: 48, margin_top: 6, margin_bottom: 6});
+            row.add_prefix(image);
+            return image;
+        };
+        const portrait = makePreview(pet);
+        appearance.add(pet);
+
         const size = new Adw.ComboRow({
-            title: _('Puppy size'),
+            title: _('Pet size'),
             model: Gtk.StringList.new([
                 _('Small (72 px)'), _('Normal (96 px)'),
                 _('Large (120 px)'), _('Extra Large (144 px)'),
             ]),
         });
-        size.add_prefix(new Gtk.Image({
-            gicon: new Gio.FileIcon({
-                file: this.dir.resolve_relative_path('assets/puppy-sleep.png'),
-            }),
-            pixel_size: 48,
-            margin_top: 6,
-            margin_bottom: 6,
-        }));
+        const sizePreview = makePreview(size);
         appearance.add(size);
 
         const walks = new Adw.PreferencesGroup({
@@ -44,13 +49,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
             title: _('Walking pace'),
             model: Gtk.StringList.new([_('Slow'), _('Normal'), _('Brisk')]),
         });
-        const file = this.dir.resolve_relative_path('assets/walking/walk-01.png');
-        pace.add_prefix(new Gtk.Image({
-            gicon: new Gio.FileIcon({file}),
-            pixel_size: 48,
-            margin_top: 6,
-            margin_bottom: 6,
-        }));
+        const walkPreview = makePreview(pace);
         walks.add(pace);
 
         const frequency = new Adw.ComboRow({
@@ -111,6 +110,19 @@ export default class CosmoPreferences extends ExtensionPreferences {
         naps.add(napLength);
 
         window._cosmoSettings = this.getSettings();
+        window._cosmoSettings.bind('pet-type', pet, 'selected', Gio.SettingsBindFlags.DEFAULT);
+        const previewIcon = path => new Gio.FileIcon({
+            file: this.dir.resolve_relative_path('assets/' + path),
+        });
+        const updatePreviews = () => {
+            const panda = pet.selected === 1;
+            portrait.gicon = previewIcon(panda ? 'panda/portrait.png' : 'puppy-head.png');
+            sizePreview.gicon = previewIcon(panda ? 'panda/sleep.png' : 'puppy-sleep.png');
+            walkPreview.gicon = previewIcon(panda ? 'panda/standing.png' : 'walking/walk-01.png');
+        };
+        pet.connect('notify::selected', updatePreviews);
+        updatePreviews();
+
         window._cosmoSettings.bind('puppy-size', size, 'selected', Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('walking-pace', pace, 'selected', Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('walking-frequency', frequency, 'selected',
@@ -131,6 +143,13 @@ export default class CosmoPreferences extends ExtensionPreferences {
             animations.add(group);
             for (const [key, label] of rows) {
                 const row = new Adw.SwitchRow({title: label});
+                if (key === 'idle-tail-wagging') {
+                    const updateTitle = () => {
+                        row.title = pet.selected === 1 ? _('Paw pats') : label;
+                    };
+                    pet.connect('notify::selected', updateTitle);
+                    updateTitle();
+                }
                 group.add(row);
                 window._cosmoSettings.bind(key, row, 'active', Gio.SettingsBindFlags.DEFAULT);
             }
@@ -163,7 +182,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
     _confirmReset(window) {
         const dialog = new Adw.AlertDialog({
             heading: _('Reset Cosmo’s preferences?'),
-            body: _('This restores the default puppy size, walks, naps and animations.'),
+            body: _('This brings back the dog and restores the default size, walks, naps and animations.'),
         });
         dialog.add_response('cancel', _('Cancel'));
         dialog.add_response('reset', _('Reset'));

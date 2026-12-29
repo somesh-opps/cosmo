@@ -3,7 +3,6 @@ import St from 'gi://St';
 import {restoreBallTransforms} from './pickup.js';
 
 const SPEED = 135; // logical pixels per second
-const STRIDE = 80; // distance covered by one eight-frame cycle
 const SIZE = 96;
 const GRIP_HALF = 9;
 
@@ -53,12 +52,7 @@ export class CarryingAnimation {
         const draw = p => {
             const travelled = distance * p;
             this._container.set_x(from + delta * p);
-            const frames = this._walking.frames;
-            const index = Math.floor(travelled * frames.length / STRIDE) % frames.length;
-            if (this._walking.currentFrame !== index) {
-                this._walking.actor.set_gicon(frames[index]);
-                this._walking.currentFrame = index;
-            }
+            this._walking.carryStep(travelled, saved.grip, facing, this._container.scale_x);
         };
         draw(0);
         if (distance < 1) {

@@ -1,6 +1,7 @@
 import Gio from 'gi://Gio';
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
+import {PandaSheet, attachFrame, pandaGrip} from './panda.js';
 
 export const PICKUP_SIZE = 96;
 export const PICKUP_GROUND_X = 82;
@@ -30,39 +31,67 @@ export function restoreBallTransforms(actor, saved) {
 }
 
 export class PickupAnimation {
-    constructor(dir, container, pet, walkingActor, ballActor, onComplete) {
+    constructor(images, container, pet, walkingActor, ballActor, onComplete) {
         this._pet = pet;
         this._walking = walkingActor;
         this._ball = ballActor;
         this._onComplete = onComplete;
         this._timeline = null;
         this._saved = null;
-        const load = (path, size) => {
-            const file = dir.resolve_relative_path(path);
-            if (!file.query_exists(null))
-                throw new Error('Missing asset ' + path);
-            const icon = new St.Icon({
-                gicon: new Gio.FileIcon({file}),
-                icon_size: size, width: size, height: size, reactive: false,
-            });
-            icon.set_pivot_point(0.5, 0.5);
-            return icon;
-        };
         this.actor = new St.Widget({
             layout_manager: new Clutter.FixedLayout(),
             width: PICKUP_SIZE, height: PICKUP_SIZE, reactive: false,
         });
         this.actor.set_pivot_point(0.5, 0.5);
-        this._poses = [1, 2, 3, 4].map(i => {
-            const pose = load('assets/pickup/pickup-0' + i + '.png', PICKUP_SIZE);
-            this.actor.add_child(pose);
-            return pose;
+        try {
+            this.setPoses(images);
+            this._grip = this._load(images.bite, 18);
+            this.actor.hide();
+            this._grip.hide();
+            container.add_child(this.actor);
+            container.add_child(this._grip);
+        } catch (error) {
+            this.actor.destroy();
+            this._grip?.destroy();
+            throw error;
+        }
+    }
+
+    _load(file, size) {
+        const icon = new St.Icon({
+            gicon: new Gio.FileIcon({file}),
+            icon_size: size, width: size, height: size, reactive: false,
         });
-        this._grip = load('assets/bite.svg', 18);
-        this.actor.hide();
-        this._grip.hide();
-        container.add_child(this.actor);
-        container.add_child(this._grip);
+        icon.set_pivot_point(0.5, 0.5);
+        return icon;
+    }
+
+    setPoses(images) {
+        for (const child of this.actor.get_children())
+            child.destroy();
+        this._sheet = null;
+        this._poses = [];
+        if (images.panda) {
+            this._sheet = new PandaSheet(images.pickup, 3);
+            attachFrame(this.actor, this._sheet.actor);
+        } else {
+            for (const file of images.pickup) {
+                const icon = this._load(file, PICKUP_SIZE);
+                attachFrame(this.actor, icon);
+                this._poses.push(icon);
+            }
+        }
+    }
+
+    get isPanda() {
+        return Boolean(this._sheet);
+    }
+
+    showPose(index) {
+        if (this._sheet)
+            this._sheet.show(index);
+        else
+            this._poses.forEach((icon, i) => { icon.visible = i === index; });
     }
 
     get active() {
@@ -99,13 +128,24 @@ export class PickupAnimation {
     }
 
     _draw(ms) {
-        let n = POSES.length - 1;
-        while (n > 0 && ms < POSES[n][0])
-            n--;
-        const [, pose, x, y] = POSES[n];
-        if (n !== this._last) {
-            this._last = n;
-            this._poses.forEach((icon, i) => { icon.visible = i === pose - 1; });
+        let index, x, y;
+        if (this._sheet) {
+            // Keep the mouth at ground level long enough to transfer the ball.
+            const bend = Math.max(0, Math.min(1, ms / 210, (535 - ms) / 245));
+            index = Math.round(8 * (1 - Math.cos(Math.PI * bend)) / 2);
+            if (ms >= 210)
+                [x, y] = pandaGrip(index);
+        } else {
+            let n = POSES.length - 1;
+            while (n > 0 && ms < POSES[n][0])
+                n--;
+            [, index, x, y] = POSES[n];
+            index--;
+        }
+        const key = index * 2 + Number(x !== undefined);
+        if (key !== this._last) {
+            this._last = key;
+            this.showPose(index);
             if (x !== undefined) {
                 this._ball.opacity = 0;
                 this._grip.set_position((this.actor.scale_x < 0 ? PICKUP_SIZE - x : x) - 9, y - 9);
@@ -149,6 +189,7 @@ export class PickupAnimation {
     destroy() {
         this.stop();
         this.actor?.destroy();
+        this._sheet = null;
         this._grip?.destroy();
         this._poses = [];
         this.actor = this._grip = this._pet = this._walking = this._ball = null;
