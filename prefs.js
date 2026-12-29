@@ -118,8 +118,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
             const folder = [null, 'panda/', 'cat/'][pet.selected];
             portrait.gicon = previewIcon(folder ? folder + 'portrait.png' : 'dog/head.png');
             sizePreview.gicon = previewIcon(folder ? folder + 'sleep.png' : 'dog/sleep.png');
-            walkPreview.gicon = previewIcon(pet.selected === 1
-                ? 'panda/standing.png' : (folder ?? 'dog/') + 'walking/walk-01.png');
+            walkPreview.gicon = previewIcon((folder ?? 'dog/') + 'walking/walk-01.png');
         };
         pet.connect('notify::selected', updatePreviews);
         updatePreviews();

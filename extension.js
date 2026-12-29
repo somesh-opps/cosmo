@@ -91,20 +91,11 @@ export default class CosmoExtension extends Extension {
             pickup: [],
         };
         check('assets/common/ball.png');
-        if (cat) {
-            for (let i = 1; i <= 8; i++)
-                images.walk.push(check(folder + `walking/walk-0${i}.png`));
-            for (let i = 1; i <= 3; i++)
-                images.pickup.push(check(folder + `pickup/pickup-0${i}.png`));
-        } else if (panda) {
-            for (const name of ['walk', 'trot', 'carry', 'pickup'])
-                images[name] = check(folder + name + '.png');
-        } else {
-            for (let i = 1; i <= 8; i++)
-                images.walk.push(check(folder + `walking/walk-0${i}.png`));
-            for (let i = 1; i <= 4; i++)
-                images.pickup.push(check(folder + `pickup/pickup-0${i}.png`));
-        }
+        for (let i = 1; i <= 8; i++)
+            images.walk.push(check(folder + `walking/walk-0${i}.png`));
+        const pickupCount = panda ? 9 : cat ? 3 : 4;
+        for (let i = 1; i <= pickupCount; i++)
+            images.pickup.push(check(folder + `pickup/pickup-0${i}.png`));
 
         if (missing.length)
             throw new Error(`Missing Cosmo assets: ${missing.join(', ')}`);

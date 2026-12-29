@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
-import {PetSheet, attachFrame, pandaGrip, catGrip} from './panda.js';
+import {attachFrame, pandaGrip, catGrip} from './panda.js';
 
 export const PICKUP_SIZE = 96;
 export const PICKUP_GROUND_X = 82;
@@ -69,20 +69,14 @@ export class PickupAnimation {
     setPoses(images) {
         for (const child of this.actor.get_children())
             child.destroy();
-        this._sheet = null;
         this._poses = [];
         this.contactPose = images.cat ? 2 : 8;
         this.dropPose = images.cat ? 1 : 4;
         this.gripAt = images.cat ? catGrip : images.panda ? pandaGrip : null;
-        if (images.panda) {
-            this._sheet = new PetSheet(images.pickup, 3);
-            attachFrame(this.actor, this._sheet.actor);
-        } else {
-            for (const file of images.pickup) {
-                const icon = this._load(file, PICKUP_SIZE);
-                attachFrame(this.actor, icon);
-                this._poses.push(icon);
-            }
+        for (const file of images.pickup) {
+            const icon = this._load(file, PICKUP_SIZE);
+            attachFrame(this.actor, icon);
+            this._poses.push(icon);
         }
     }
 
@@ -91,10 +85,7 @@ export class PickupAnimation {
     }
 
     showPose(index) {
-        if (this._sheet)
-            this._sheet.show(index);
-        else
-            this._poses.forEach((icon, i) => { icon.visible = i === index; });
+        this._poses.forEach((icon, i) => { icon.visible = i === index; });
     }
 
     get active() {
@@ -192,7 +183,6 @@ export class PickupAnimation {
     destroy() {
         this.stop();
         this.actor?.destroy();
-        this._sheet = null;
         this._grip?.destroy();
         this._poses = [];
         this.actor = this._grip = this._pet = this._walking = this._ball = null;
