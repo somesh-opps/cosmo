@@ -16,12 +16,21 @@ const CAT = {
     mouth: [[86, 55], [86, 54.25], [86, 53.75], [86, 54.5],
         [86, 55], [86, 54.25], [86, 53.75], [86, 54.5]],
 };
-// The original drawings have a 64 px silhouette and a 94 px paw baseline.
+// Scale the panda about its ground line, including the grip during fetch.
 const PANDA_SCALE = 1.4;
 const PAW_LINE = 94;
 const PANDA = {
     stride: 58,
-    mouth: [[86, 65], [85, 65], [85, 64], [85, 65], [86, 65], [85, 65], [85, 64], [86, 65]],
+    mouth: [
+        [86.1, 63.7], [86.1, 64.3], [86.2, 64.8], [86.3, 65.2],
+        [86.4, 65.5], [86.4, 65.5], [86.5, 65.4], [86.5, 65],
+        [86.5, 64.6], [86.5, 64], [86.4, 63.5], [86.4, 63.1],
+        [86.3, 62.9], [86.2, 62.8], [86.1, 63], [86.1, 63.3],
+        [86.1, 63.7], [86.1, 64.2], [86.2, 64.6], [86.3, 64.9],
+        [86.4, 65.1], [86.4, 65.1], [86.5, 64.9], [86.5, 64.5],
+        [86.5, 64], [86.5, 63.5], [86.4, 63.1], [86.4, 62.7],
+        [86.3, 62.5], [86.2, 62.6], [86.1, 62.8], [86.1, 63.2],
+    ],
 };
 
 export class WalkingAnimation {
@@ -42,18 +51,32 @@ export class WalkingAnimation {
 
     setFrames(images) {
         const frames = images.walk.map(file => new Gio.FileIcon({file}));
-        if (!this._sprite) {
-            this._sprite = new St.Icon({
-                gicon: frames[0], icon_size: SIZE,
-                width: SIZE, height: SIZE, reactive: false,
-            });
-            attachFrame(this.actor, this._sprite);
-        } else {
-            this._sprite.set_gicon(frames[0]);
+        // Keep the panda's poses ready so a fast chase never queues an
+        // asynchronous icon replacement on every tick.
+        const poses = [];
+        try {
+            const count = images.panda ? frames.length : 1;
+            for (let i = 0; i < count; i++) {
+                const icon = new St.Icon({
+                    gicon: frames[i], icon_size: SIZE, opacity: i === 0 ? 255 : 0,
+                    width: SIZE, height: SIZE, reactive: false,
+                });
+                attachFrame(this.actor, icon);
+                poses.push(icon);
+                if (images.panda) {
+                    icon.set_pivot_point(0.5, PAW_LINE / SIZE);
+                    icon.set_scale(PANDA_SCALE, PANDA_SCALE);
+                }
+            }
+        } catch (error) {
+            for (const icon of poses)
+                icon.destroy();
+            throw error;
         }
-        const scale = images.panda ? PANDA_SCALE : 1;
-        this._sprite.set_pivot_point(0.5, PAW_LINE / SIZE);
-        this._sprite.set_scale(scale, scale);
+        for (const icon of this._poses ?? [])
+            icon.destroy();
+        this._poses = poses;
+        this._sprite = poses[0];
         this.frames = frames;
         this._gait = images.cat ? CAT : images.panda ? PANDA : null;
         this.currentFrame = 0;
@@ -86,7 +109,13 @@ export class WalkingAnimation {
         if (index === this.currentFrame)
             return;
         this.currentFrame = index;
-        this._sprite.set_gicon(this.frames[index]);
+        if (this._gait === PANDA) {
+            this._sprite.opacity = 0;
+            this._sprite = this._poses[index];
+            this._sprite.opacity = 255;
+        } else {
+            this._sprite.set_gicon(this.frames[index]);
+        }
     }
 
     start({durationMs, localDistance, chasing, walkRate = 1, onProgress, onComplete}) {
@@ -130,5 +159,6 @@ export class WalkingAnimation {
         this.actor = null;
         this._gait = this._sprite = null;
         this.frames = [];
+        this._poses = [];
     }
 }

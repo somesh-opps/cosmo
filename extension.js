@@ -91,8 +91,11 @@ export default class CosmoExtension extends Extension {
             pickup: [],
         };
         check('assets/common/ball.png');
-        for (let i = 1; i <= 8; i++)
-            images.walk.push(check(folder + `walking/walk-0${i}.png`));
+        const walkCount = panda ? 32 : 8;
+        for (let i = 1; i <= walkCount; i++) {
+            const number = String(i).padStart(2, '0');
+            images.walk.push(check(folder + `walking/walk-${number}.png`));
+        }
         const pickupCount = panda ? 9 : cat ? 3 : 4;
         for (let i = 1; i <= pickupCount; i++)
             images.pickup.push(check(folder + `pickup/pickup-0${i}.png`));
