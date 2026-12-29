@@ -333,7 +333,7 @@ export class DroppingAnimation {
         if (!this._running)
             return;
 
-        if (this._pickup.usesSheet) {
+        if (this._pickup.hasGripPoses) {
             const lower = (elapsedMs - ARRIVAL_DURATION) / LOWER_DURATION;
             const rise = 1 - (elapsedMs - RELEASE_TIME) / RECOVERY_DURATION;
             const t = Math.max(0, Math.min(1, lower, rise));

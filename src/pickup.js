@@ -73,9 +73,9 @@ export class PickupAnimation {
         this._poses = [];
         this.contactPose = images.cat ? 2 : 8;
         this.dropPose = images.cat ? 1 : 4;
-        this.gripAt = images.cat ? catGrip : pandaGrip;
-        if (images.panda || images.cat) {
-            this._sheet = new PetSheet(images.pickup, images.cat ? 2 : 3);
+        this.gripAt = images.cat ? catGrip : images.panda ? pandaGrip : null;
+        if (images.panda) {
+            this._sheet = new PetSheet(images.pickup, 3);
             attachFrame(this.actor, this._sheet.actor);
         } else {
             for (const file of images.pickup) {
@@ -86,8 +86,8 @@ export class PickupAnimation {
         }
     }
 
-    get usesSheet() {
-        return Boolean(this._sheet);
+    get hasGripPoses() {
+        return Boolean(this.gripAt);
     }
 
     showPose(index) {
@@ -132,7 +132,7 @@ export class PickupAnimation {
 
     _draw(ms) {
         let index, x, y;
-        if (this._sheet) {
+        if (this.hasGripPoses) {
             // Keep the mouth at ground level long enough to transfer the ball.
             const bend = Math.max(0, Math.min(1, ms / 210, (535 - ms) / 245));
             index = Math.round(this.contactPose * (1 - Math.cos(Math.PI * bend)) / 2);

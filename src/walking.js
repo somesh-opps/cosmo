@@ -6,6 +6,8 @@ import {PetSheet, attachFrame, carryGrip} from './panda.js';
 
 const SIZE = 96;
 const FRAME_DURATION = 110;
+const CAT_STRIDE = 56;
+const CAT_MOUTH_Y = [73, 73, 73, 73, 72.5, 73, 73, 74];
 const WALK_STEP_MS = 33;
 const CHASE_STEP_MS = 17;
 
@@ -65,10 +67,10 @@ export class WalkingAnimation {
     carryStep(distance, grip, facing, scale = 1) {
         if (this._cat) {
             // The eight full drawings share a fixed mouth and baseline.
-            const frame = Math.floor(distance * this.frames.length / (68 * scale));
+            const frame = Math.floor(distance * this.frames.length / (CAT_STRIDE * scale));
             this._showFrame(frame % this.frames.length);
-            const x = facing < 0 ? SIZE - 87 : 87;
-            grip.set_position(x - 9, 52 - 9);
+            const x = facing < 0 ? SIZE - 88 : 88;
+            grip.set_position(x - 9, CAT_MOUTH_Y[this.currentFrame] - 9);
             return;
         }
         if (!this._sheets) {
@@ -101,7 +103,10 @@ export class WalkingAnimation {
         const frameMs = FRAME_DURATION / (chasing ? 2 : walkRate);
         const startUs = GLib.get_monotonic_time();
         const step = elapsed => {
-            if (this._sheets)
+            if (this._cat) {
+                const distance = localDistance * elapsed / durationMs;
+                this._showFrame(Math.round(distance * 8 / CAT_STRIDE) % 8);
+            } else if (this._sheets)
                 this._sheetStep(chasing ? 'trot' : 'walk',
                     Math.floor(localDistance * elapsed * frames / (durationMs * stride)));
             else

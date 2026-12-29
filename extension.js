@@ -94,7 +94,8 @@ export default class CosmoExtension extends Extension {
         if (cat) {
             for (let i = 1; i <= 8; i++)
                 images.walk.push(check(folder + `walking/walk-0${i}.png`));
-            images.pickup = check(folder + 'pickup.png');
+            for (let i = 1; i <= 3; i++)
+                images.pickup.push(check(folder + `pickup/pickup-0${i}.png`));
         } else if (panda) {
             for (const name of ['walk', 'trot', 'carry', 'pickup'])
                 images[name] = check(folder + name + '.png');
