@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
-import {attachFrame, pandaGrip, catGrip} from './panda.js';
+import {attachFrame, pandaGrip, catGrip, PANDA_PICKUP_SCALE} from './panda.js';
 
 export const PICKUP_SIZE = 96;
 export const PICKUP_GROUND_X = 82;
@@ -75,6 +75,10 @@ export class PickupAnimation {
         this.gripAt = images.cat ? catGrip : images.panda ? pandaGrip : null;
         for (const file of images.pickup) {
             const icon = this._load(file, PICKUP_SIZE);
+            if (images.panda) {
+                icon.set_pivot_point(0.5, 87 / PICKUP_SIZE);
+                icon.set_scale(PANDA_PICKUP_SCALE, PANDA_PICKUP_SCALE);
+            }
             attachFrame(this.actor, icon);
             this._poses.push(icon);
         }

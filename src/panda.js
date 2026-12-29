@@ -10,9 +10,13 @@ export function attachFrame(parent, child) {
 }
 
 // Positions are relative to the 96 px unscaled pet.
+export const PANDA_PICKUP_SCALE = 1.28;
+
 export function pandaGrip(index) {
     const bend = index / 8;
-    return [77 - 2 * bend, 53 + 34 * bend];
+    const [x, y] = [72 - 1.5 * bend, 65.55 + 21.45 * bend];
+    // Use the same pivot as the artwork so the ball stays on the ground.
+    return [48 + (x - 48) * PANDA_PICKUP_SCALE, 87 + (y - 87) * PANDA_PICKUP_SCALE];
 }
 
 // Centres of the ball in the three full-body cat poses, in 96 px space.

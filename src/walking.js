@@ -16,10 +16,13 @@ const CAT = {
     mouth: [[86, 55], [86, 54.25], [86, 53.75], [86, 54.5],
         [86, 55], [86, 54.25], [86, 53.75], [86, 54.5]],
 };
+// The original drawings have a 64 px silhouette and a 94 px paw baseline.
+const PANDA_SCALE = 1.4;
+const PAW_LINE = 94;
 const PANDA = {
-    stride: 52,
-    mouth: [[77, 51.7], [77.5, 52.3], [77.8, 54.5], [77.5, 54.4],
-        [77, 52.4], [76.5, 52.1], [76.3, 53.5], [76.5, 53.2]],
+    stride: 51,
+    mouth: [[76, 69], [76, 67], [76, 64], [76, 67],
+        [76, 69], [75, 70], [74, 70], [74, 70]],
 };
 
 export class WalkingAnimation {
@@ -49,6 +52,9 @@ export class WalkingAnimation {
         } else {
             this._sprite.set_gicon(frames[0]);
         }
+        const scale = images.panda ? PANDA_SCALE : 1;
+        this._sprite.set_pivot_point(0.5, PAW_LINE / SIZE);
+        this._sprite.set_scale(scale, scale);
         this.frames = frames;
         this._gait = images.cat ? CAT : images.panda ? PANDA : null;
         this.currentFrame = 0;
@@ -65,7 +71,11 @@ export class WalkingAnimation {
             return;
         }
         this._stepAt(distance / scale);
-        const [x, y] = this._gait.mouth[this.currentFrame];
+        let [x, y] = this._gait.mouth[this.currentFrame];
+        if (this._gait === PANDA) {
+            x = SIZE / 2 + (x - SIZE / 2) * PANDA_SCALE;
+            y = PAW_LINE + (y - PAW_LINE) * PANDA_SCALE;
+        }
         grip.set_position((facing < 0 ? SIZE - x : x) - 9, y - 9);
     }
 
