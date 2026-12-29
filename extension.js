@@ -9,6 +9,7 @@ import {BallAiming} from './src/aiming.js';
 import {Ball} from './src/ball.js';
 import {CarryingAnimation} from './src/carrying.js';
 import {CelebrationAnimation} from './src/celebration.js';
+import {PetDrag} from './src/drag.js';
 import {DroppingAnimation} from './src/dropping.js';
 import {HeartEffects} from './src/hearts.js';
 import {pandaGrip, catGrip} from './src/panda.js';
@@ -87,6 +88,7 @@ export default class CosmoExtension extends Extension {
             tail: check(folder + (panda ? 'paw.png' : 'tail.png')),
             sleeping: check(folder + 'sleep.png'),
             bite: check('assets/common/bite.svg'),
+            drag: ['lift', 'tuck', 'land'].map(pose => check(folder + 'drag/' + pose + '.png')),
             walk: [],
             pickup: [],
         };
@@ -237,11 +239,17 @@ export default class CosmoExtension extends Extension {
             () => this._onPettingComplete()
         );
         this.pettingReaction.panda = this._isPanda;
+        this.drag = new PetDrag(this.container, images,
+            () => this.behaviorManager.setState(PetState.LIFTED),
+            click => this._onDragEnded(click));
         this.clickId = this.container.connect(
             'button-press-event',
             (_actor, event) => {
                 if (this.screenShield?.locked)
                     return Clutter.EVENT_PROPAGATE;
+
+                if (this.drag.active)
+                    return Clutter.EVENT_STOP;
 
                 const button = event.get_button();
                 if (button === Clutter.BUTTON_SECONDARY) {
@@ -281,6 +289,15 @@ export default class CosmoExtension extends Extension {
                     this.sleepEffects.stop();
                     this.sleepScheduler.cancelSleepTimer();
                     this._wakeFromSleep();
+                    return Clutter.EVENT_STOP;
+                }
+
+                const state = this.behaviorManager.currentState;
+                if (!this.ballInUse && !this.pettingActive && !this.transitionTimeline &&
+                    (state === PetState.IDLE || state === PetState.WALKING) &&
+                    this.drag.begin(event, Main.layoutManager.primaryMonitor,
+                        this._puppySize, BOTTOM, this.settings.enable_animations)) {
+                    this._stopIdleTimer();
                     return Clutter.EVENT_STOP;
                 }
 
@@ -340,7 +357,7 @@ export default class CosmoExtension extends Extension {
             (targetX, monitor) =>
                 this.ball.isTooClose(this._getThrowStartX(targetX, monitor), targetX),
             targetX => this._throwBall(targetX),
-            () => this._onAimingEnded()
+            () => this._resumeAfterInteraction()
         );
 
         layout.addChrome(this.container, {
@@ -451,6 +468,7 @@ export default class CosmoExtension extends Extension {
         this.pettingReaction.panda = images.panda;
         this.celebration.panda = images.panda;
         this.sleepingActor.set_gicon(this.sleepingIcon);
+        this.drag.setPet(images);
         this.walking.setFrames(images);
         this.pickup.setPoses(images);
         this.pettingReaction.setEyes(this.openEyesIcon, this.blinkIcon);
@@ -460,7 +478,7 @@ export default class CosmoExtension extends Extension {
     _syncAppearance() {
         // Keep the current trip's destination, grip and physics in one scale.
         const state = this.behaviorManager.currentState;
-        if (this.ballInUse || this.aiming.active ||
+        if (this.drag.active || this.ballInUse || this.aiming.active ||
             (state !== PetState.IDLE && state !== PetState.SLEEPING))
             return;
 
@@ -498,7 +516,13 @@ export default class CosmoExtension extends Extension {
         if (newState === PetState.IDLE || newState === PetState.SLEEPING)
             this._syncAppearance();
 
-        if (newState === PetState.WALKING) {
+        if (newState === PetState.LIFTED) {
+            this._stopIdleTimer();
+            this._stopIdleAnimations();
+            this.walking.stop();
+            this.walking.actor.hide();
+            this.pet.hide();
+        } else if (newState === PetState.WALKING) {
             this._stopIdleTimer();
             this.walking.stop();
             this._stopIdleAnimations();
@@ -533,7 +557,7 @@ export default class CosmoExtension extends Extension {
                 this._enterIdle();
             } else if (previousState === PetState.SLEEPING) {
                 this._startWakingTransition();
-            } else if (this.sleepPending) {
+            } else if (this.sleepPending && !this.drag.active) {
                 this.sleepPending = false;
                 this.behaviorManager.setState(PetState.SLEEPING);
             } else {
@@ -548,11 +572,26 @@ export default class CosmoExtension extends Extension {
         }
     }
 
+    _onDragEnded(click) {
+        if (this.behaviorManager.currentState === PetState.LIFTED) {
+            this.behaviorManager.setState(PetState.IDLE);
+            return;
+        }
+
+        this._syncAppearance();
+        if (click) {
+            this._spawnClickHearts();
+            this._startPettingReaction();
+        }
+        if (!this.pettingActive)
+            this._resumeAfterInteraction();
+    }
+
     _requestSleep() {
         if (!this.settings.enable_animations)
             return;
 
-        if (this.pettingActive || this.ballInUse || this.aiming.active ||
+        if (this.drag.active || this.pettingActive || this.ballInUse || this.aiming.active ||
             this._isPickupActive() || this._isCarryingActive() ||
             this._isDroppingActive() || this._isCelebratingActive() ||
             this.behaviorManager.currentState === PetState.WALKING ||
@@ -800,9 +839,12 @@ export default class CosmoExtension extends Extension {
     }
 
     _syncActivity() {
+        this.drag.cancel(false);
         const locked = Boolean(this.screenShield?.locked);
         this.container.visible = !locked;
         if (!locked && this.settings.enable_animations) {
+            if (this.behaviorManager.currentState === PetState.LIFTED)
+                this.behaviorManager.setState(PetState.IDLE);
             if (this.behaviorManager.currentState === PetState.IDLE) {
                 this._enterIdle();
                 this.sleepScheduler.start();
@@ -951,7 +993,7 @@ export default class CosmoExtension extends Extension {
 
     _scheduleNextWalk() {
         this._stopIdleTimer();
-        if (this.behaviorManager.currentState !== PetState.IDLE ||
+        if (this.drag.active || this.behaviorManager.currentState !== PetState.IDLE ||
             !this.settings.enable_animations || this.ballInUse ||
             this._isPickupActive() || this._isDroppingActive() ||
             this._isCelebratingActive() || this.aiming.active)
@@ -990,6 +1032,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _onMonitorsChanged() {
+        this.drag.cancel(false);
         if (this.screenShield?.locked) {
             this.place();
             return;
@@ -1013,7 +1056,8 @@ export default class CosmoExtension extends Extension {
         this._syncAppearance();
         this.place();
 
-        if (this.behaviorManager.currentState === PetState.WALKING ||
+        if (this.behaviorManager.currentState === PetState.LIFTED ||
+            this.behaviorManager.currentState === PetState.WALKING ||
             this.behaviorManager.currentState === PetState.CHASING ||
             this.behaviorManager.currentState === PetState.FETCHING ||
             this.behaviorManager.currentState === PetState.RETURNING ||
@@ -1052,7 +1096,7 @@ export default class CosmoExtension extends Extension {
         return true;
     }
 
-    _onAimingEnded() {
+    _resumeAfterInteraction() {
         this._syncAppearance();
         if (this.screenShield?.locked ||
             this.behaviorManager.currentState !== PetState.IDLE ||
@@ -1739,6 +1783,8 @@ export default class CosmoExtension extends Extension {
     }
 
     _cleanup() {
+        this.drag?.destroy();
+        this.drag = null;
         const layout = Main.layoutManager;
 
         if (this.settingsId)

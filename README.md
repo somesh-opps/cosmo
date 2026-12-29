@@ -42,11 +42,15 @@ If your extension directory is a symlink to a development checkout, update the c
 
 | Action | Mouse or keyboard |
 | --- | --- |
+| Move Cosmo | Hold the left button on a sitting or walking pet and drag. Release to land on the walking line. |
+| Cancel a drag | Press Esc or right-click while holding the pet |
 | Pet Cosmo | Left-click while he’s sitting |
 | Wake Cosmo | Left-click while he’s sleeping |
 | Show hearts | Left-click while he’s walking |
 | Play fetch | Right-click while he’s sitting, aim with the pointer, then left-click to throw |
 | Cancel aiming | Right-click or press <kbd>Esc</kbd> |
+
+A small movement of less than 6 pixels still counts as a click. Dragging stays on the primary monitor. With GNOME animations disabled, Cosmo moves directly to the walking line on release.
 
 If the ball looks dim and the throw doesn’t launch, aim farther left or right. Cosmo needs room to run.
 
