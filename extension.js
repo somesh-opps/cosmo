@@ -68,7 +68,7 @@ export default class CosmoExtension extends Extension {
     _validateAssets(petType) {
         const panda = petType === 1;
         const cat = petType === 2;
-        const folder = cat ? 'assets/cat/' : panda ? 'assets/panda/' : null;
+        const folder = 'assets/pets/' + (cat ? 'cat/' : panda ? 'panda/' : 'dog/');
         const missing = [];
         const check = path => {
             const file = this.dir.resolve_relative_path(path);
@@ -81,16 +81,16 @@ export default class CosmoExtension extends Extension {
             petType,
             panda,
             cat,
-            head: check(folder ? folder + 'head.png' : 'assets/puppy-head.png'),
-            blink: check(folder ? folder + 'blink.png' : 'assets/puppy-head-blink.png'),
-            torso: check(folder ? folder + 'torso.png' : 'assets/puppy-torso.png'),
-            tail: check(folder ? folder + (panda ? 'paw.png' : 'tail.png') : 'assets/puppy-tail.png'),
-            sleeping: check(folder ? folder + 'sleep.png' : 'assets/puppy-sleep.png'),
-            bite: check('assets/bite.svg'),
+            head: check(folder + 'head.png'),
+            blink: check(folder + 'blink.png'),
+            torso: check(folder + 'torso.png'),
+            tail: check(folder + (panda ? 'paw.png' : 'tail.png')),
+            sleeping: check(folder + 'sleep.png'),
+            bite: check('assets/common/bite.svg'),
             walk: [],
             pickup: [],
         };
-        check('assets/ball.png');
+        check('assets/common/ball.png');
         if (cat) {
             for (let i = 1; i <= 8; i++)
                 images.walk.push(check(folder + `walking/walk-0${i}.png`));
@@ -100,9 +100,9 @@ export default class CosmoExtension extends Extension {
                 images[name] = check(folder + name + '.png');
         } else {
             for (let i = 1; i <= 8; i++)
-                images.walk.push(check(`assets/walking/walk-0${i}.png`));
+                images.walk.push(check(folder + `walking/walk-0${i}.png`));
             for (let i = 1; i <= 4; i++)
-                images.pickup.push(check(`assets/pickup/pickup-0${i}.png`));
+                images.pickup.push(check(folder + `pickup/pickup-0${i}.png`));
         }
 
         if (missing.length)

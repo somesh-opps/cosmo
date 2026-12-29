@@ -112,13 +112,13 @@ export default class CosmoPreferences extends ExtensionPreferences {
         window._cosmoSettings = this.getSettings();
         window._cosmoSettings.bind('pet-type', pet, 'selected', Gio.SettingsBindFlags.DEFAULT);
         const previewIcon = path => new Gio.FileIcon({
-            file: this.dir.resolve_relative_path('assets/' + path),
+            file: this.dir.resolve_relative_path('assets/pets/' + path),
         });
         const updatePreviews = () => {
             const folder = [null, 'panda/', 'cat/'][pet.selected];
-            portrait.gicon = previewIcon(folder ? folder + 'portrait.png' : 'puppy-head.png');
-            sizePreview.gicon = previewIcon(folder ? folder + 'sleep.png' : 'puppy-sleep.png');
-            walkPreview.gicon = previewIcon(folder ? folder + 'standing.png' : 'walking/walk-01.png');
+            portrait.gicon = previewIcon(folder ? folder + 'portrait.png' : 'dog/head.png');
+            sizePreview.gicon = previewIcon(folder ? folder + 'sleep.png' : 'dog/sleep.png');
+            walkPreview.gicon = previewIcon(folder ? folder + 'standing.png' : 'dog/walking/walk-01.png');
         };
         pet.connect('notify::selected', updatePreviews);
         updatePreviews();

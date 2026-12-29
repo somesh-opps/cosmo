@@ -17,7 +17,7 @@ export class BallAiming {
         if (typeof onAimEnded !== 'function')
             throw new TypeError('onAimEnded must be a function');
 
-        const file = extensionDir.resolve_relative_path('assets/ball.png');
+        const file = extensionDir.resolve_relative_path('assets/common/ball.png');
         if (!file.query_exists(null))
             throw new Error('Missing ball image: ' + file.get_path());
 

@@ -1,7 +1,7 @@
 <p align="center">
-  <img src="assets/walking/walk-01.png" width="128" alt="Cosmo, a golden puppy wearing a blue bandana">
-  <img src="assets/panda/portrait.png" width="128" alt="Cosmo, a black-and-white panda wearing a plain blue bandana">
-  <img src="assets/cat/portrait.png" width="128" alt="Cosmo, a ginger tabby with a blue scarf">
+  <img src="assets/pets/dog/walking/walk-01.png" width="128" alt="Cosmo, a golden puppy wearing a blue bandana">
+  <img src="assets/pets/panda/portrait.png" width="128" alt="Cosmo, a black-and-white panda wearing a plain blue bandana">
+  <img src="assets/pets/cat/portrait.png" width="128" alt="Cosmo, a ginger tabby with a blue scarf">
 </p>
 
 # Cosmo
