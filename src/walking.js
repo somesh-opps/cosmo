@@ -12,9 +12,9 @@ const CHASE_STEP_MS = 17;
 // Each stride is one full cycle in unscaled pixels. The mouth position
 // follows the head in each drawing, before scaling or mirroring.
 const CAT = {
-    stride: 56,
-    mouth: [[88, 73], [88, 73], [88, 73], [88, 73],
-        [88, 72.5], [88, 73], [88, 73], [88, 74]],
+    stride: 54,
+    mouth: [[86, 55], [86, 54.25], [86, 53.75], [86, 54.5],
+        [86, 55], [86, 54.25], [86, 53.75], [86, 54.5]],
 };
 const PANDA = {
     stride: 51,
