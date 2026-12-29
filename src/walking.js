@@ -20,9 +20,8 @@ const CAT = {
 const PANDA_SCALE = 1.4;
 const PAW_LINE = 94;
 const PANDA = {
-    stride: 51,
-    mouth: [[76, 69], [76, 67], [76, 64], [76, 67],
-        [76, 69], [75, 70], [74, 70], [74, 70]],
+    stride: 58,
+    mouth: [[86, 65], [85, 65], [85, 64], [85, 65], [86, 65], [85, 65], [85, 64], [86, 65]],
 };
 
 export class WalkingAnimation {
