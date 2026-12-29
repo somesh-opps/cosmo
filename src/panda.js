@@ -12,7 +12,7 @@ export function attachFrame(parent, child) {
 // Positions are relative to the 96 px unscaled pet.
 export function pandaGrip(index) {
     const bend = index / 8;
-    return [72 - 1.5 * bend, 65.55 + 21.45 * bend];
+    return [77 - 2 * bend, 53 + 34 * bend];
 }
 
 // Centres of the ball in the three full-body cat poses, in 96 px space.
