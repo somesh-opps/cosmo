@@ -337,9 +337,9 @@ export class DroppingAnimation {
             const lower = (elapsedMs - ARRIVAL_DURATION) / LOWER_DURATION;
             const rise = 1 - (elapsedMs - RELEASE_TIME) / RECOVERY_DURATION;
             const t = Math.max(0, Math.min(1, lower, rise));
-            const index = Math.round(4 * (1 - Math.cos(t * Math.PI)) / 2);
+            const index = Math.round(this._pickup.dropPose * (1 - Math.cos(t * Math.PI)) / 2);
             if (!this._released && elapsedMs >= RELEASE_TIME) {
-                this._placeGrip(...this._pickup.gripAt(4));
+                this._placeGrip(...this._pickup.gripAt(this._pickup.dropPose));
                 this._releaseBall();
             }
             this._setPose(1 + index);

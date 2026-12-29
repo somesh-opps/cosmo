@@ -91,7 +91,11 @@ export default class CosmoExtension extends Extension {
             pickup: [],
         };
         check('assets/ball.png');
-        if (folder) {
+        if (cat) {
+            for (let i = 1; i <= 8; i++)
+                images.walk.push(check(folder + `walking/walk-0${i}.png`));
+            images.pickup = check(folder + 'pickup.png');
+        } else if (panda) {
             for (const name of ['walk', 'trot', 'carry', 'pickup'])
                 images[name] = check(folder + name + '.png');
         } else {
@@ -422,7 +426,7 @@ export default class CosmoExtension extends Extension {
 
     get _contactX() {
         if (this._isCat)
-            return catGrip(8)[0];
+            return catGrip(2)[0];
         return this._isPanda ? pandaGrip(8)[0] : PICKUP_GROUND_X;
     }
 

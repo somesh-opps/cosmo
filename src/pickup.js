@@ -71,9 +71,11 @@ export class PickupAnimation {
             child.destroy();
         this._sheet = null;
         this._poses = [];
+        this.contactPose = images.cat ? 2 : 8;
+        this.dropPose = images.cat ? 1 : 4;
         this.gripAt = images.cat ? catGrip : pandaGrip;
         if (images.panda || images.cat) {
-            this._sheet = new PetSheet(images.pickup, 3);
+            this._sheet = new PetSheet(images.pickup, images.cat ? 2 : 3);
             attachFrame(this.actor, this._sheet.actor);
         } else {
             for (const file of images.pickup) {
@@ -133,7 +135,7 @@ export class PickupAnimation {
         if (this._sheet) {
             // Keep the mouth at ground level long enough to transfer the ball.
             const bend = Math.max(0, Math.min(1, ms / 210, (535 - ms) / 245));
-            index = Math.round(8 * (1 - Math.cos(Math.PI * bend)) / 2);
+            index = Math.round(this.contactPose * (1 - Math.cos(Math.PI * bend)) / 2);
             if (ms >= 210)
                 [x, y] = this.gripAt(index);
         } else {
