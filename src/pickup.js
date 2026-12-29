@@ -1,7 +1,7 @@
 import Gio from 'gi://Gio';
 import Clutter from 'gi://Clutter';
 import St from 'gi://St';
-import {PandaSheet, attachFrame, pandaGrip} from './panda.js';
+import {PetSheet, attachFrame, pandaGrip, catGrip} from './panda.js';
 
 export const PICKUP_SIZE = 96;
 export const PICKUP_GROUND_X = 82;
@@ -71,8 +71,9 @@ export class PickupAnimation {
             child.destroy();
         this._sheet = null;
         this._poses = [];
-        if (images.panda) {
-            this._sheet = new PandaSheet(images.pickup, 3);
+        this.gripAt = images.cat ? catGrip : pandaGrip;
+        if (images.panda || images.cat) {
+            this._sheet = new PetSheet(images.pickup, 3);
             attachFrame(this.actor, this._sheet.actor);
         } else {
             for (const file of images.pickup) {
@@ -83,7 +84,7 @@ export class PickupAnimation {
         }
     }
 
-    get isPanda() {
+    get usesSheet() {
         return Boolean(this._sheet);
     }
 
@@ -134,7 +135,7 @@ export class PickupAnimation {
             const bend = Math.max(0, Math.min(1, ms / 210, (535 - ms) / 245));
             index = Math.round(8 * (1 - Math.cos(Math.PI * bend)) / 2);
             if (ms >= 210)
-                [x, y] = pandaGrip(index);
+                [x, y] = this.gripAt(index);
         } else {
             let n = POSES.length - 1;
             while (n > 0 && ms < POSES[n][0])

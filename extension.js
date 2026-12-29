@@ -11,7 +11,7 @@ import {CarryingAnimation} from './src/carrying.js';
 import {CelebrationAnimation} from './src/celebration.js';
 import {DroppingAnimation} from './src/dropping.js';
 import {HeartEffects} from './src/hearts.js';
-import {pandaGrip} from './src/panda.js';
+import {pandaGrip, catGrip} from './src/panda.js';
 import {PettingReaction} from './src/petting.js';
 import {
     PickupAnimation,
@@ -52,7 +52,7 @@ export default class CosmoExtension extends Extension {
     enable() {
         this._containerAttached = false;
         const settings = this.getSettings();
-        const images = this._validateAssets(settings.get_uint('pet-type') === 1);
+        const images = this._validateAssets(settings.get_uint('pet-type'));
         try {
             this._enableCosmo(images, settings);
         } catch (error) {
@@ -65,7 +65,10 @@ export default class CosmoExtension extends Extension {
         }
     }
 
-    _validateAssets(panda) {
+    _validateAssets(petType) {
+        const panda = petType === 1;
+        const cat = petType === 2;
+        const folder = cat ? 'assets/cat/' : panda ? 'assets/panda/' : null;
         const missing = [];
         const check = path => {
             const file = this.dir.resolve_relative_path(path);
@@ -75,20 +78,22 @@ export default class CosmoExtension extends Extension {
         };
 
         const images = {
+            petType,
             panda,
-            head: check(panda ? 'assets/panda/head.png' : 'assets/puppy-head.png'),
-            blink: check(panda ? 'assets/panda/blink.png' : 'assets/puppy-head-blink.png'),
-            torso: check(panda ? 'assets/panda/torso.png' : 'assets/puppy-torso.png'),
-            tail: check(panda ? 'assets/panda/paw.png' : 'assets/puppy-tail.png'),
-            sleeping: check(panda ? 'assets/panda/sleep.png' : 'assets/puppy-sleep.png'),
+            cat,
+            head: check(folder ? folder + 'head.png' : 'assets/puppy-head.png'),
+            blink: check(folder ? folder + 'blink.png' : 'assets/puppy-head-blink.png'),
+            torso: check(folder ? folder + 'torso.png' : 'assets/puppy-torso.png'),
+            tail: check(folder ? folder + (panda ? 'paw.png' : 'tail.png') : 'assets/puppy-tail.png'),
+            sleeping: check(folder ? folder + 'sleep.png' : 'assets/puppy-sleep.png'),
             bite: check('assets/bite.svg'),
             walk: [],
             pickup: [],
         };
         check('assets/ball.png');
-        if (panda) {
+        if (folder) {
             for (const name of ['walk', 'trot', 'carry', 'pickup'])
-                images[name] = check(`assets/panda/${name}.png`);
+                images[name] = check(folder + name + '.png');
         } else {
             for (let i = 1; i <= 8; i++)
                 images.walk.push(check(`assets/walking/walk-0${i}.png`));
@@ -102,6 +107,8 @@ export default class CosmoExtension extends Extension {
     }
 
     _setPetIcons(images) {
+        this._petType = images.petType;
+        this._isCat = images.cat;
         this._isPanda = images.panda;
         this.openEyesIcon = new Gio.FileIcon({file: images.head});
         this.blinkIcon = new Gio.FileIcon({file: images.blink});
@@ -392,7 +399,7 @@ export default class CosmoExtension extends Extension {
 
     _arrangePet() {
         // The moving layer is a forepaw in front of the panda's belly.
-        // For the dog it is a tail behind the torso.
+        // For the dog and cat it is a tail behind the torso.
         const layers = this._isPanda
             ? [this.torso, this.tail, this.head]
             : [this.tail, this.torso, this.head];
@@ -401,7 +408,10 @@ export default class CosmoExtension extends Extension {
                 this.pet.remove_child(actor);
             this.pet.add_child(actor);
         }
-        if (this._isPanda) {
+        if (this._isCat) {
+            this.tail.set_pivot_point(0.58, 0.867);
+            this.head.set_pivot_point(0.42, 0.51);
+        } else if (this._isPanda) {
             this.tail.set_pivot_point(0.288, 0.589);
             this.head.set_pivot_point(0.5, 0.44);
         } else {
@@ -411,19 +421,21 @@ export default class CosmoExtension extends Extension {
     }
 
     get _contactX() {
+        if (this._isCat)
+            return catGrip(8)[0];
         return this._isPanda ? pandaGrip(8)[0] : PICKUP_GROUND_X;
     }
 
     _syncPetType() {
-        const panda = this._cosmoSettings.get_uint('pet-type') === 1;
-        if (panda === this._isPanda || this.pettingActive ||
+        const petType = this._cosmoSettings.get_uint('pet-type');
+        if (petType === this._petType || this.pettingActive ||
             this.wakeInProgress || this.transitionTimeline)
             return;
 
         // Keep the current pet intact if the other set is incomplete.
         let images;
         try {
-            images = this._validateAssets(panda);
+            images = this._validateAssets(petType);
         } catch (error) {
             console.error('Cosmo could not switch pets', error);
             return;
@@ -436,9 +448,9 @@ export default class CosmoExtension extends Extension {
         this.tail.set_gicon(this.tailIcon);
         this._arrangePet();
         this.aiming.setBallSize(this.ball.size, (PICKUP_SIZE - this._contactX) * this.container.scale_x);
-        this.heartEffects.setPanda(panda);
-        this.pettingReaction.panda = panda;
-        this.celebration.panda = panda;
+        this.heartEffects.setPanda(images.panda);
+        this.pettingReaction.panda = images.panda;
+        this.celebration.panda = images.panda;
         this.sleepingActor.set_gicon(this.sleepingIcon);
         this.walking.setFrames(images);
         this.pickup.setPoses(images);
@@ -1605,7 +1617,7 @@ export default class CosmoExtension extends Extension {
             const angle = Math.sin(progress * wagCount * 2 * Math.PI);
 
             this.tail.rotation_angle_z = this._isPanda
-                ? -8 * (1 - Math.cos(progress * 4 * Math.PI)) : angle * 16;
+                ? -8 * (1 - Math.cos(progress * 4 * Math.PI)) : angle * (this._isCat ? 10 : 16);
         });
 
         this.tailWaggingCompletedId = this.tailWagging.connect('completed', (timeline) => {

@@ -6,6 +6,6 @@
     "shell-version": ["51"],
     "version": 7,
     "version-name": "1.1.0",
-    "description": "Choose a dog or panda for your GNOME desktop. Pet Cosmo, play fetch, or let him wander and nap. Customize his size, walks, naps and animations.",
+    "description": "Choose a dog, panda or cat for your GNOME desktop. Pet Cosmo, play fetch, or let him wander and nap. Customize his size, walks, naps and animations.",
     "url": "https://github.com/somesh-opps/cosmo"
 }

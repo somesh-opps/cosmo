@@ -1,7 +1,6 @@
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
-import {pandaGrip} from './panda.js';
 import {restoreBallTransforms} from './pickup.js';
 
 const SIZE = 96;
@@ -334,18 +333,18 @@ export class DroppingAnimation {
         if (!this._running)
             return;
 
-        if (this._pickup.isPanda) {
+        if (this._pickup.usesSheet) {
             const lower = (elapsedMs - ARRIVAL_DURATION) / LOWER_DURATION;
             const rise = 1 - (elapsedMs - RELEASE_TIME) / RECOVERY_DURATION;
             const t = Math.max(0, Math.min(1, lower, rise));
             const index = Math.round(4 * (1 - Math.cos(t * Math.PI)) / 2);
             if (!this._released && elapsedMs >= RELEASE_TIME) {
-                this._placeGrip(...pandaGrip(4));
+                this._placeGrip(...this._pickup.gripAt(4));
                 this._releaseBall();
             }
             this._setPose(1 + index);
             if (!this._released)
-                this._placeGrip(...pandaGrip(index));
+                this._placeGrip(...this._pickup.gripAt(index));
             return;
         }
 

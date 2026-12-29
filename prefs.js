@@ -19,7 +19,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
 
         const pet = new Adw.ComboRow({
             title: _('Pet'),
-            model: Gtk.StringList.new([_('Dog'), _('Panda')]),
+            model: Gtk.StringList.new([_('Dog'), _('Panda'), _('Cat')]),
         });
         const makePreview = row => {
             const image = new Gtk.Image({pixel_size: 48, margin_top: 6, margin_bottom: 6});
@@ -115,10 +115,10 @@ export default class CosmoPreferences extends ExtensionPreferences {
             file: this.dir.resolve_relative_path('assets/' + path),
         });
         const updatePreviews = () => {
-            const panda = pet.selected === 1;
-            portrait.gicon = previewIcon(panda ? 'panda/portrait.png' : 'puppy-head.png');
-            sizePreview.gicon = previewIcon(panda ? 'panda/sleep.png' : 'puppy-sleep.png');
-            walkPreview.gicon = previewIcon(panda ? 'panda/standing.png' : 'walking/walk-01.png');
+            const folder = [null, 'panda/', 'cat/'][pet.selected];
+            portrait.gicon = previewIcon(folder ? folder + 'portrait.png' : 'puppy-head.png');
+            sizePreview.gicon = previewIcon(folder ? folder + 'sleep.png' : 'puppy-sleep.png');
+            walkPreview.gicon = previewIcon(folder ? folder + 'standing.png' : 'walking/walk-01.png');
         };
         pet.connect('notify::selected', updatePreviews);
         updatePreviews();

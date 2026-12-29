@@ -2,7 +2,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import St from 'gi://St';
 import Clutter from 'gi://Clutter';
-import {PandaSheet, attachFrame, carryGrip} from './panda.js';
+import {PetSheet, attachFrame, carryGrip, catCarryGrip} from './panda.js';
 
 const SIZE = 96;
 const FRAME_DURATION = 110;
@@ -33,10 +33,11 @@ export class WalkingAnimation {
         this._sheets = null;
         this._sheet = null;
         this.currentFrame = -1;
-        if (images.panda) {
+        this._cat = images.cat;
+        if (images.panda || images.cat) {
             this._sheets = {};
             for (const name of ['walk', 'trot', 'carry']) {
-                const sheet = new PandaSheet(images[name]);
+                const sheet = new PetSheet(images[name], this._cat && name === 'walk' ? 5 : 4);
                 attachFrame(this.actor, sheet.actor);
                 this._sheets[name] = sheet;
             }
@@ -51,13 +52,13 @@ export class WalkingAnimation {
         }
     }
 
-    _pandaStep(name, index) {
+    _sheetStep(name, index) {
         const sheet = this._sheets[name];
         if (sheet !== this._sheet) {
             this._sheet?.actor.hide();
             this._sheet = sheet;
         }
-        this.currentFrame = index % 16;
+        this.currentFrame = index % (sheet.columns ** 2);
         sheet.show(this.currentFrame);
     }
 
@@ -66,8 +67,9 @@ export class WalkingAnimation {
             this._showFrame(Math.floor(distance * this.frames.length / 80) % this.frames.length);
             return;
         }
-        this._pandaStep('carry', Math.floor(distance * 16 / (52 * scale)));
-        const [x, y] = carryGrip(this.currentFrame);
+        const stride = this._cat ? 65 : 52;
+        this._sheetStep('carry', Math.floor(distance * 16 / (stride * scale)));
+        const [x, y] = this._cat ? catCarryGrip(this.currentFrame) : carryGrip(this.currentFrame);
         grip.set_position((facing < 0 ? SIZE - x : x) - 9, y - 9);
     }
 
@@ -85,14 +87,15 @@ export class WalkingAnimation {
     start({durationMs, localDistance, chasing, walkRate = 1, onProgress, onComplete}) {
         this.stop();
         const stepMs = chasing ? CHASE_STEP_MS : WALK_STEP_MS;
-        // The panda plants each paw for part of a 40 or 56 px stride.
-        const stride = chasing ? 56 : 40;
+        // Each stride is measured in local pixels, before pet scaling.
+        const stride = this._cat ? (chasing ? 73 : 56) : (chasing ? 56 : 40);
+        const frames = this._cat && !chasing ? 25 : 16;
         const frameMs = FRAME_DURATION / (chasing ? 2 : walkRate);
         const startUs = GLib.get_monotonic_time();
         const step = elapsed => {
             if (this._sheets)
-                this._pandaStep(chasing ? 'trot' : 'walk',
-                    Math.floor(localDistance * elapsed * 16 / (durationMs * stride)));
+                this._sheetStep(chasing ? 'trot' : 'walk',
+                    Math.floor(localDistance * elapsed * frames / (durationMs * stride)));
             else
                 this._showFrame(Math.floor(elapsed / frameMs) % this.frames.length);
         };

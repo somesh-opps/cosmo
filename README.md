@@ -1,13 +1,14 @@
 <p align="center">
   <img src="assets/walking/walk-01.png" width="128" alt="Cosmo, a golden puppy wearing a blue bandana">
   <img src="assets/panda/portrait.png" width="128" alt="Cosmo, a black-and-white panda wearing a plain blue bandana">
+  <img src="assets/cat/portrait.png" width="128" alt="Cosmo, a ginger tabby with a blue scarf">
 </p>
 
 # Cosmo
 
 **v1.1.0 · My Little World** · GNOME Shell 51 · Tested on Arch Linux with Wayland
 
-Choose a golden dog or a black-and-white panda. Either way, Cosmo wanders along the bottom of your primary monitor. The dog wags his tail and the panda pats his belly. Both tilt their heads and curl up for naps. When you take a break, throw him a ball. He’ll chase it down, bring it back and celebrate.
+Choose a golden dog, a black-and-white panda or a ginger tabby. Cosmo wanders along the bottom of your primary monitor. The dog wags his tail, the panda pats his belly and the cat flicks his white-tipped tail. All three tilt their heads and curl up for naps. When you take a break, throw him a ball. He’ll chase it down, bring it back and celebrate.
 
 **New in v1.1.0** — Switch pets and customize Cosmo’s size, walks, naps and animations in [Preferences](#preferences). If you like his old routine, the defaults keep it.
 
@@ -61,20 +62,20 @@ gnome-extensions prefs cosmo@somesh-opps.github.io
 
 | Setting | Choices | Default |
 | --- | --- | --- |
-| Pet | Dog, Panda | Dog |
+| Pet | Dog, Panda, Cat | Dog |
 | Pet size | Small, Normal, Large, Extra Large | Normal (96 px) |
 | Walking pace | Slow, Normal, Brisk | Normal (45 px/s) |
 | Walking frequency | Occasional, Normal, Frequent | 8–20 seconds between walks |
 | Nap frequency | Occasional, Normal, Frequent | 3–6 minutes awake |
 | Nap length | Short, Normal, Long | 1–3 minutes asleep |
 
-Choose **General → Appearance → Pet** to switch between Dog and Panda. Both share your preferences and can play fetch. Cosmo finishes his walk or game before switching pets, changing size or settling down for a nap. A new pace takes effect on his next walk. Fetch keeps its usual speed. Changing nap length leaves the current nap undisturbed.
+Choose **General → Appearance → Pet** to choose Dog, Panda or Cat. All three share your preferences and can play fetch. Cosmo finishes his walk or game before switching pets, changing size or settling down for a nap. A new pace takes effect on his next walk. Fetch keeps its usual speed. Changing nap length leaves the current nap undisturbed.
 
 For a quieter desktop, try **Small** and **Occasional** walks. For a more active pet, try **Brisk** and **Frequent** walks.
 
 ### Animations
 
-- **While sitting** — Switch breathing, blinking, tail wagging (dog) or paw pats (panda), and head tilts on or off individually.
+- **While sitting** — Switch breathing, blinking, tail movement (dog and cat) or paw pats (panda), and head tilts on or off individually.
 - **While sleeping** — Choose whether Cosmo breathes gently and shows floating Zzz.
 - **Petting and play** — Show or hide floating hearts.
 
