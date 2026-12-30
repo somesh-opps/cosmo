@@ -36,11 +36,11 @@ export class SleepScheduler {
         this._scheduleSleep();
     }
 
-    startSleeping() {
+    startSleeping(lengthScale = 1) {
         this.stop();
         this._wakeTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
-            this._durationMs('nap-length', NAP_RANGES),
+            Math.round(this._durationMs('nap-length', NAP_RANGES) * lengthScale),
             () => {
                 this._wakeTimerId = 0;
                 this._onWake();

@@ -29,7 +29,7 @@ export class PettingReaction {
         return this._timeline !== null;
     }
 
-    start() {
+    start(strength = 1) {
         if (this.active || !St.Settings.get().enable_animations)
             return false;
 
@@ -51,8 +51,8 @@ export class PettingReaction {
             const bounce = Math.sin(bouncePhase * Math.PI);
             const lift = bounce * bounce * (this.panda ? 2 : (firstBounce ? 6 : 3));
 
-            this._pet.translation_y = this._baseTranslationY - lift;
-            this._tail.rotation_angle_z = this._baseTailAngle +
+            this._pet.translation_y = this._baseTranslationY - lift * strength;
+            this._tail.rotation_angle_z = this._baseTailAngle + strength *
                 (this.panda ? -18 * bounce * bounce :
                     Math.sin(progress * Math.PI * 2 * TAIL_WAG_CYCLES) * TAIL_WAG_ANGLE);
         });

@@ -3,6 +3,7 @@ import Gio from 'gi://Gio';
 import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
+import {PERSONALITY_KEYS} from './src/personality.js';
 
 export default class CosmoPreferences extends ExtensionPreferences {
     fillPreferencesWindow(window) {
@@ -39,6 +40,12 @@ export default class CosmoPreferences extends ExtensionPreferences {
         });
         const sizePreview = makePreview(size);
         appearance.add(size);
+
+        const personality = new Adw.PreferencesGroup({
+            title: _('Personality'),
+            description: _('Each pet remembers its own choice. Times below are the base settings.'),
+        });
+        page.add(personality);
 
         const walks = new Adw.PreferencesGroup({
             title: _('Daily walks'),
@@ -130,6 +137,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
 
         window._cosmoSettings = this.getSettings();
         window._cosmoSettings.bind('pet-type', pet, 'selected', Gio.SettingsBindFlags.DEFAULT);
+        this._addPersonalities(personality, pet, window._cosmoSettings);
         const previewIcon = path => new Gio.FileIcon({
             file: this.dir.resolve_relative_path('assets/pets/' + path),
         });
@@ -208,9 +216,40 @@ export default class CosmoPreferences extends ExtensionPreferences {
         page.add(resetGroup);
     }
 
+    _addPersonalities(group, pet, settings) {
+        const titles = [_('Dog personality'), _('Panda personality'), _('Cat personality')];
+        const options = Gtk.StringList.new([
+            _('Balanced'), _('Playful'), _('Lazy'), _('Shy'), _('Energetic'),
+        ]);
+        const details = [
+            _('Uses your walk, nap and activity settings as shown.'),
+            _('More activities, more tail wags or paw pats and a bigger bounce when petted.'),
+            _('Slower walks, longer naps and fewer activities.'),
+            _('Fewer, slower walks and gentler movements when sitting or being petted.'),
+            _('Faster walks, shorter naps and more activities.'),
+        ];
+
+        // Each row stays bound to its own key, including during a reset.
+        PERSONALITY_KEYS.forEach((key, index) => {
+            const row = new Adw.ComboRow({title: titles[index], model: options});
+            group.add(row);
+            settings.bind(key, row, 'selected', Gio.SettingsBindFlags.DEFAULT);
+            const updateDetails = () => {
+                row.subtitle = details[row.selected];
+            };
+            const showSelected = () => {
+                row.visible = pet.selected === index;
+            };
+            row.connect('notify::selected', updateDetails);
+            pet.connect('notify::selected', showSelected);
+            updateDetails();
+            showSelected();
+        });
+    }
+
     _confirmReset(window) {
         const dialog = new Adw.AlertDialog({
-            heading: _('Reset Cosmo’s preferences?'),
+            heading: _('Reset preferences and all pet personalities?'),
             body: _('This brings back the dog, clears the saved drop position and restores the default size, walks, naps and animations.'),
         });
         dialog.add_response('cancel', _('Cancel'));

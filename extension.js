@@ -15,6 +15,7 @@ import {PetDrag} from './src/drag.js';
 import {DroppingAnimation} from './src/dropping.js';
 import {HeartEffects} from './src/hearts.js';
 import {attachFrame, pandaGrip, catGrip} from './src/panda.js';
+import {PERSONALITY_KEYS, personalityFor} from './src/personality.js';
 import {PettingReaction} from './src/petting.js';
 import {
     PickupAnimation,
@@ -453,6 +454,9 @@ export default class CosmoExtension extends Extension {
         const updateHearts = () =>
             this.heartEffects.setEnabled(this._cosmoSettings.get_boolean('show-hearts'));
         watch('pet-type', () => this._syncAppearance());
+        for (const key of PERSONALITY_KEYS)
+            watch(key, () => this._syncPersonality());
+        this._personality = personalityFor(this._cosmoSettings, this._petType);
         watch('show-hearts', updateHearts);
         watch('at-home', () => {
             const away = this._cosmoSettings.get_boolean('at-home');
@@ -526,6 +530,29 @@ export default class CosmoExtension extends Extension {
         this.pickup.setPoses(images);
         this.pettingReaction.setEyes(this.openEyesIcon, this.blinkIcon);
         this.celebration.setEyes(this.openEyesIcon, this.blinkIcon);
+        this._syncPersonality();
+    }
+
+    _syncPersonality() {
+        // Follow the pet actually on screen, even when a switch is deferred.
+        const previous = this._personality;
+        const next = personalityFor(this._cosmoSettings, this._petType);
+        if (previous === next)
+            return;
+
+        this._personality = next;
+        // Leave running animations alone. Only adjust pending timers.
+        if (this.tailWagTimerId && previous.wagWait !== next.wagWait) {
+            this._stopTailWagging();
+            this._startTailWagging();
+        }
+
+        if (this.idleTimerId && previous.walkWait !== next.walkWait) {
+            this._scheduleNextWalk();
+        } else if (previous.activityWait !== next.activityWait) {
+            this._activityTimer.pause();
+            this._syncActivityTimer();
+        }
     }
 
     _syncAppearance() {
@@ -595,7 +622,7 @@ export default class CosmoExtension extends Extension {
             this.walking.actor.show();
             this.walking.setMirrored(destination.direction < 0);
             const pace = this._cosmoSettings.get_uint('walking-pace');
-            this._startWalkingMovement(destination, WALK_SPEEDS[pace]);
+            this._startWalkingMovement(destination, WALK_SPEEDS[pace] * this._personality.speed);
         } else if (newState === PetState.CHASING) {
             this._startChasing();
         } else if (newState === PetState.FETCHING) {
@@ -675,7 +702,7 @@ export default class CosmoExtension extends Extension {
 
         this._stopIdleTimer();
         this._stopIdleAnimations();
-        this.pettingActive = this.pettingReaction.start();
+        this.pettingActive = this.pettingReaction.start(this._personality.reaction);
     }
 
     _spawnClickHearts() {
@@ -727,7 +754,7 @@ export default class CosmoExtension extends Extension {
             this.sleepingActor.show();
             this._syncAppearance();
             this._syncSleepAnimations();
-            this.sleepScheduler.startSleeping();
+            this.sleepScheduler.startSleeping(this._personality.napLength);
         });
     }
 
@@ -793,7 +820,13 @@ export default class CosmoExtension extends Extension {
             return;
 
         const frequency = this._cosmoSettings.get_uint('activity-frequency');
-        this._activityTimer.resume(frequency, () => {
+        this._activityTimer.resume(frequency, this._personality.activityWait, () => {
+            // A short activity interval must not postpone every walk.
+            const remaining = this._walkDeadline - GLib.get_monotonic_time();
+            const pausedWalk = {
+                frequency: this._cosmoSettings.get_uint('walking-frequency'),
+                rest: Math.max(0, remaining / 1000 / this._personality.walkWait),
+            };
             this._stopIdleTimer();
             this._stopIdleAnimations();
             const steps = ACTIVITIES[this._petType];
@@ -801,7 +834,7 @@ export default class CosmoExtension extends Extension {
             const order = steps.map(([number]) => number - 1);
             this._playSequence('random-activities', holds, () => {
                 this._syncAppearance();
-                this._enterIdle();
+                this._enterIdle(pausedWalk);
             }, order);
         });
     }
@@ -1094,7 +1127,7 @@ export default class CosmoExtension extends Extension {
         });
     }
 
-    _enterIdle() {
+    _enterIdle(pausedWalk = null) {
         if (this._isCelebratingActive())
             this._cancelCelebration();
         if (this._isDroppingActive())
@@ -1108,7 +1141,7 @@ export default class CosmoExtension extends Extension {
         this._stopIdleAnimations();
         this._resetPose();
         this._startIdleAnimations();
-        this._scheduleNextWalk();
+        this._scheduleNextWalk(pausedWalk);
     }
 
     _resetPose() {
@@ -1123,7 +1156,7 @@ export default class CosmoExtension extends Extension {
         this.head.set_gicon(this.openEyesIcon);
     }
 
-    _scheduleNextWalk() {
+    _scheduleNextWalk(pausedWalk = null) {
         this._stopIdleTimer();
         if (this.drag.active || this.behaviorManager.currentState !== PetState.IDLE ||
             this.pettingActive || this.transitionTimeline || this.screenShield?.locked ||
@@ -1134,7 +1167,11 @@ export default class CosmoExtension extends Extension {
 
         const frequency = this._cosmoSettings.get_uint('walking-frequency');
         const [min, max] = WALK_INTERVALS[frequency] ?? WALK_INTERVALS[1];
-        const duration = min + Math.floor(Math.random() * (max - min + 1));
+        const rest = pausedWalk?.frequency === frequency
+            ? pausedWalk.rest
+            : min + Math.floor(Math.random() * (max - min + 1));
+        const duration = Math.max(1, Math.round(rest * this._personality.walkWait));
+        this._walkDeadline = GLib.get_monotonic_time() + duration * 1000;
         this.idleTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
             duration,
@@ -1774,7 +1811,7 @@ export default class CosmoExtension extends Extension {
     _scheduleTailWag(delay = 5000 + Math.floor(Math.random() * 7001)) {
         this.tailWagTimerId = GLib.timeout_add(
             GLib.PRIORITY_DEFAULT,
-            delay,
+            Math.round(delay * this._personality.wagWait),
             () => {
                 this.tailWagTimerId = 0;
                 this._wagTail();
@@ -1787,6 +1824,7 @@ export default class CosmoExtension extends Extension {
         if (!this.tail)
             return;
 
+        const strength = this._personality.gesture;
         const wagCount = 3 + Math.floor(Math.random() * 3);
 
         this.tailWagging = new Clutter.Timeline({
@@ -1799,8 +1837,9 @@ export default class CosmoExtension extends Extension {
             const progress = timeline.get_progress();
             const angle = Math.sin(progress * wagCount * 2 * Math.PI);
 
-            this.tail.rotation_angle_z = this._isPanda
+            const rotation = this._isPanda
                 ? -8 * (1 - Math.cos(progress * 4 * Math.PI)) : angle * (this._isCat ? 10 : 16);
+            this.tail.rotation_angle_z = rotation * strength;
         });
 
         this.tailWaggingCompletedId = this.tailWagging.connect('completed', (timeline) => {
@@ -1839,9 +1878,10 @@ export default class CosmoExtension extends Extension {
         if (!this.head)
             return;
 
-        const targetAngle = this._isPanda
+        const baseAngle = this._isPanda
             ? (Math.random() < 0.5 ? -8 : 8)
             : (Math.random() < 0.5 ? -6 : 12);
+        const targetAngle = baseAngle * this._personality.gesture;
         const holdDuration = 500 + Math.floor(Math.random() * 501);
         const tiltDuration = 450;
         const returnDuration = 650;

@@ -12,6 +12,24 @@
       <summary>Pet</summary>
       <description>Choose a dog (0), giant panda (1) or cat (2).</description>
     </key>
+    <key name="dog-personality" type="u">
+      <range min="0" max="4"/>
+      <default>1</default>
+      <summary>Dog personality</summary>
+      <description>Choose Balanced (0), Playful (1), Lazy (2), Shy (3) or Energetic (4).</description>
+    </key>
+    <key name="panda-personality" type="u">
+      <range min="0" max="4"/>
+      <default>2</default>
+      <summary>Panda personality</summary>
+      <description>Choose Balanced (0), Playful (1), Lazy (2), Shy (3) or Energetic (4).</description>
+    </key>
+    <key name="cat-personality" type="u">
+      <range min="0" max="4"/>
+      <default>3</default>
+      <summary>Cat personality</summary>
+      <description>Choose Balanced (0), Playful (1), Lazy (2), Shy (3) or Energetic (4).</description>
+    </key>
     <key name="puppy-size" type="u">
       <range min="0" max="3"/>
       <default>1</default>

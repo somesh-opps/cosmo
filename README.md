@@ -10,7 +10,7 @@
 
 Choose a golden dog, a black-and-white panda or a ginger tabby. Cosmo wanders along the bottom of your primary monitor. The dog wags his tail, the panda pats his belly and the cat flicks his white-tipped tail. All three tilt their heads and curl up for naps. When you take a break, throw him a ball. He’ll chase it down, bring it back and celebrate.
 
-**New in v1.1.0** — Switch pets and customize Cosmo’s size, walks, naps and animations in [Preferences](#preferences). If you like his old routine, the defaults keep it.
+**New in v1.1.0** — Switch pets and customize Cosmo’s size, walks, naps and animations in [Preferences](#preferences). Choose **Balanced** for the original routine.
 
 ## Installation
 
@@ -72,6 +72,7 @@ gnome-extensions prefs cosmo@somesh-opps.github.io
 | Setting | Choices | Default |
 | --- | --- | --- |
 | Pet | Dog, Panda, Cat | Dog |
+| Personality | Balanced, Playful, Lazy, Shy, Energetic | Dog **Playful**, panda **Lazy**, cat **Shy** |
 | Pet size | Small, Normal, Large, Extra Large | Normal (96 px) |
 | Walking pace | Slow, Normal, Brisk | Normal (45 px/s) |
 | Walking frequency | Occasional, Normal, Frequent | 8–20 seconds between walks |
@@ -80,9 +81,19 @@ gnome-extensions prefs cosmo@somesh-opps.github.io
 | Nap frequency | Occasional, Normal, Frequent | 3–6 minutes awake |
 | Nap length | Short, Normal, Long | 1–3 minutes asleep |
 
-Choose **General → Appearance → Pet** to choose Dog, Panda or Cat. All three share your preferences and can play fetch. Cosmo finishes his walk or game before switching pets, changing size or settling down for a nap. A new pace takes effect on his next walk. Fetch keeps its usual speed. Changing nap length leaves the current nap undisturbed.
+Choose **General → Appearance → Pet** to choose Dog, Panda or Cat. All three can play fetch and share the same base settings. Cosmo finishes his walk or game before switching pets, changing size or settling down for a nap. A new pace takes effect on his next walk. Fetch keeps its usual speed. Changing nap length leaves the current nap undisturbed.
 
-Under **General → While sitting**, choose how often the dog scratches his ear, the cat grooms himself or the panda snacks on bamboo. **Occasional** waits 3–5 minutes and **Frequent** waits 20–45 seconds. Only sitting time counts. Click to interrupt an activity and pet Cosmo, drag him or start fetch. Reduced motion skips these activities.
+Choose **General → Personality** for the selected pet. Cosmo saves each pet’s choice separately. Changes apply without restarting, and current walks, naps and reactions finish normally. Choose **Balanced** to use the speeds and times shown in Preferences exactly. All personalities respect disabled activities and animation switches.
+
+| Personality | Changes to the base settings |
+| --- | --- |
+| Balanced | Keeps the original behaviour. |
+| Playful | Waits 35% less between activities and 40% less between tail wags or paw pats. Bounces more when petted. |
+| Lazy | Walks 25% slower, naps 50% longer and waits 50% longer between activities. |
+| Shy | Waits 75% longer between walks, walks 15% slower and uses smaller head tilts, tail movements, paw pats and petting reactions. |
+| Energetic | Walks 25% faster, takes 35% shorter naps and waits 40% less between activities. |
+
+Under **General → While sitting**, choose how often the dog scratches his ear, the cat grooms himself or the panda snacks on bamboo. The base wait is 3–5 minutes on **Occasional** and 20–45 seconds on **Frequent**. Only sitting time counts. Click to interrupt an activity and pet Cosmo, drag him or start fetch. Reduced motion skips these activities.
 
 For a quieter desktop, try **Small** and **Occasional** walks. For a more active pet, try **Brisk** and **Frequent** walks.
 

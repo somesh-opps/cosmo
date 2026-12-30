@@ -30,13 +30,15 @@ export class ActivityTimer {
         this._remaining = null;
     }
 
-    resume(frequency, play) {
+    resume(frequency, waitScale, play) {
         if (this._id)
             return;
 
         const [min, max] = INTERVALS[frequency] ?? INTERVALS[1];
-        const delay = this._remaining ??
+        const baseDelay = this._remaining ??
             (min * 1000 + Math.floor(Math.random() * ((max - min) * 1000 + 1)));
+        this._waitScale = waitScale;
+        const delay = Math.max(1, Math.round(baseDelay * waitScale));
         this._deadline = GLib.get_monotonic_time() + delay * 1000;
         this._id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
             this._id = 0;
@@ -55,7 +57,8 @@ export class ActivityTimer {
         GLib.source_remove(this._id);
         this._id = 0;
         const left = this._deadline - GLib.get_monotonic_time();
-        this._remaining = Math.max(1, Math.ceil(left / 1000));
+        // Store unscaled time so switching pets preserves progress.
+        this._remaining = Math.max(0, left / 1000 / this._waitScale);
     }
 
     reset() {
