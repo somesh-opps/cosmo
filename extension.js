@@ -1217,7 +1217,6 @@ export default class CosmoExtension extends Extension {
             durationMs: distance / speed * 1000,
             localDistance: distance / this.container.scale_x,
             chasing: speed === CHASE_SPEED,
-            walkRate: speed / NORMAL_WALK_SPEED,
             onProgress: progress => {
                 this.container.set_position(
                     startX + (destination.x - startX) * progress,

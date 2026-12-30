@@ -5,12 +5,16 @@ import Clutter from 'gi://Clutter';
 import {attachFrame} from './panda.js';
 
 const SIZE = 96;
-const FRAME_DURATION = 110;
+const DOG_STEP_MS = 16;
 const WALK_STEP_MS = 33;
 const CHASE_STEP_MS = 17;
 
 // Each stride is one full cycle in unscaled pixels. The mouth position
 // follows the head in each drawing, before scaling or mirroring.
+// The dog's planted paws move back roughly 26 source pixels per drawing
+// in the 384 px artwork. Eight drawings at quarter scale give a 52 px stride.
+// CarryingAnimation already positions the fixed grip for this sprite set.
+const DOG = {stride: 52};
 const CAT = {
     stride: 54,
     mouth: [[86, 55], [86, 54.25], [86, 53.75], [86, 54.5],
@@ -51,11 +55,11 @@ export class WalkingAnimation {
 
     setFrames(images) {
         const frames = images.walk.map(file => new Gio.FileIcon({file}));
-        // Keep the panda's poses ready so a fast chase never queues an
+        // Keep the dog and panda poses ready so a fast chase never queues an
         // asynchronous icon replacement on every tick.
         const poses = [];
         try {
-            const count = images.panda ? frames.length : 1;
+            const count = images.cat ? 1 : frames.length;
             for (let i = 0; i < count; i++) {
                 const icon = new St.Icon({
                     gicon: frames[i], icon_size: SIZE, opacity: i === 0 ? 255 : 0,
@@ -78,25 +82,19 @@ export class WalkingAnimation {
         this._poses = poses;
         this._sprite = poses[0];
         this.frames = frames;
-        this._gait = images.cat ? CAT : images.panda ? PANDA : null;
+        this._gait = images.cat ? CAT : images.panda ? PANDA : DOG;
         this.currentFrame = 0;
     }
 
-    _stepAt(distance) {
+    // Distance is in sprite coordinates, before display scaling or mirroring.
+    stepAtDistance(distance) {
         const count = this.frames.length;
         this._showFrame(Math.round(distance * count / this._gait.stride) % count);
     }
 
-    stepAtDistance(distance) {
-        if (this._gait)
-            this._stepAt(distance);
-        else
-            this._showFrame(Math.floor(distance * this.frames.length / 80) % this.frames.length);
-    }
-
     carryStep(distance, grip, facing, scale = 1) {
-        this.stepAtDistance(this._gait ? distance / scale : distance);
-        if (!this._gait)
+        this.stepAtDistance(distance / scale);
+        if (!this._gait.mouth)
             return;
         let [x, y] = this._gait.mouth[this.currentFrame];
         if (this._gait === PANDA) {
@@ -114,7 +112,7 @@ export class WalkingAnimation {
         if (index === this.currentFrame)
             return;
         this.currentFrame = index;
-        if (this._gait === PANDA) {
+        if (this._poses.length > 1) {
             this._sprite.opacity = 0;
             this._sprite = this._poses[index];
             this._sprite.opacity = 255;
@@ -123,18 +121,12 @@ export class WalkingAnimation {
         }
     }
 
-    start({durationMs, localDistance, chasing, walkRate = 1, onProgress, onComplete}) {
+    start({durationMs, localDistance, chasing, onProgress, onComplete}) {
         this.stop();
-        const stepMs = chasing ? CHASE_STEP_MS : WALK_STEP_MS;
-        const frameMs = FRAME_DURATION / (chasing ? 2 : walkRate);
+        const stepMs = this._gait === DOG ? DOG_STEP_MS :
+            chasing ? CHASE_STEP_MS : WALK_STEP_MS;
         const startUs = GLib.get_monotonic_time();
-        const step = elapsed => {
-            if (this._gait)
-                this._stepAt(localDistance * elapsed / durationMs);
-            else
-                this._showFrame(Math.floor(elapsed / frameMs) % this.frames.length);
-        };
-        step(0);
+        this.stepAtDistance(0);
 
         // One clock drives the feet and position. Skip stale frames after delays.
         this._timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, stepMs, () => {
@@ -146,8 +138,9 @@ export class WalkingAnimation {
                 return GLib.SOURCE_REMOVE;
             }
 
-            step(elapsedMs);
-            onProgress(elapsedMs / durationMs);
+            const progress = elapsedMs / durationMs;
+            this.stepAtDistance(localDistance * progress);
+            onProgress(progress);
             return GLib.SOURCE_CONTINUE;
         });
     }
