@@ -133,24 +133,31 @@ export class FoodDelivery {
                 const x = start + (grip - start) * bend + (middle - grip) * pull;
                 this._alignFood(x, ground, bend, pull);
             }
-            if (index >= 0 && elapsed < steps[index].until)
-                return;
-
-            // Skip overdue poses after a delayed redraw.
-            while (index < steps.length - 1 && (index < 0 || elapsed >= steps[index].until))
-                index++;
-            this._clearPose();
-            this._food.opacity = elapsed < contact ? 255 : 0;
-            const {actor, facing, pickup} = steps[index];
-            this._pose = actor;
-            if (pickup !== null) {
-                o.pickup.showPose(pickup);
-                actor.show();
-            } else {
-                actor.set_pivot_point(0.5, 0.5);
-                actor.opacity = 255;
+            if (index < 0 || elapsed >= steps[index].until) {
+                // Skip overdue poses after a delayed redraw.
+                while (index < steps.length - 1 && (index < 0 || elapsed >= steps[index].until))
+                    index++;
+                this._clearPose();
+                this._food.opacity = elapsed < contact ? 255 : 0;
+                const {actor, facing, pickup, chew} = steps[index];
+                this._pose = actor;
+                if (pickup !== null) {
+                    o.pickup.showPose(pickup);
+                    actor.show();
+                } else {
+                    actor.set_pivot_point(0.5, chew ? 1 : 0.5);
+                    actor.opacity = 255;
+                }
+                actor.set_scale(facing, 1);
             }
-            actor.set_scale(facing, 1);
+
+            // Keep the paws planted and move continuously across each pair
+            // of seated bite poses, even if the redraw missed the handoff.
+            const {actor, chew, until, ms} = steps[index];
+            if (chew) {
+                const phase = 1 - (until - elapsed) / ms;
+                actor.scale_y = 1 - 0.012 * (1 - chew * Math.cos(Math.PI * phase));
+            }
         };
 
         draw(0);
@@ -172,9 +179,9 @@ export class FoodDelivery {
         const frames = o._sequenceFrames;
         const steps = [];
         let duration = 0;
-        const add = (actor, ms, facing, pickup = null) => {
+        const add = (actor, ms, facing, pickup = null, chew = 0) => {
             duration += ms;
-            steps.push({actor, until: duration, facing, pickup});
+            steps.push({actor, until: duration, ms, facing, pickup, chew});
         };
 
         for (const [n, ms] of meal.sniff)
@@ -183,8 +190,8 @@ export class FoodDelivery {
         if (meal.sit)
             add(frames['wake-stretching'][2], meal.sit, -this._direction);
         const contact = duration;
-        for (const [n, ms] of meal.eat ?? [])
-            add(frames.eating[n - 1], ms, n < meal.front ? this._direction : 1);
+        for (const [n, ms, chew] of meal.eat ?? [])
+            add(frames.eating[n - 1], ms, n < meal.front ? this._direction : 1, null, chew);
         for (const [n, ms] of meal.finish ?? [])
             add(frames['random-activities'][n - 1], ms, o._isPanda ? this._direction : 1);
 
@@ -212,6 +219,7 @@ export class FoodDelivery {
         else
             this._pose.opacity = 0;
         this._pose.set_scale(1, 1);
+        this._pose.set_pivot_point(0.5, 0.5);
         this._pose = null;
     }
 
