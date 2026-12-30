@@ -45,6 +45,9 @@ Click the house to send Cosmo home. He says “Bye!”, walks inside and disappe
 | Action | Mouse or keyboard |
 | --- | --- |
 | Send Cosmo home or call him back | Click the house icon in the top bar |
+| Feed Cosmo | Right-click the house, choose **Feed Cosmo**, then left-click to drop food |
+| Cancel food placement | Press <kbd>Esc</kbd> or right-click before dropping the food |
+| Stop an approach | Click Cosmo or right-click the house and choose **Cancel feeding** |
 | Move Cosmo | Hold the left button on a sitting or walking pet and drag. Release to land on the walking line. |
 | Cancel a drag | Press Esc or right-click while holding the pet |
 | Pet Cosmo | Left-click while he’s sitting |
@@ -52,6 +55,10 @@ Click the house to send Cosmo home. He says “Bye!”, walks inside and disappe
 | Show hearts | Left-click while he’s walking |
 | Play fetch | Right-click while he’s sitting, aim with the pointer, then left-click to throw |
 | Cancel aiming | Right-click or press <kbd>Esc</kbd> |
+
+The house menu shows a biscuit for the dog, a fish for the cat or bamboo for the panda. You can also open it with the Menu key or Down arrow while the house has keyboard focus. Select **Feed Cosmo** while Cosmo is sitting or taking a walk. Food placement times out after 15 seconds.
+
+Food lands on the walking line of the primary monitor. Cosmo walks over if the food is out of reach, then the food fades and hearts appear if enabled. With reduced motion, Cosmo goes straight to the food without the drop or walk animation. Feeding is unavailable while Cosmo is home, asleep, playing fetch or being handled, or when GNOME animations are disabled.
 
 A small movement of less than 6 pixels still counts as a click. Dragging stays on the primary monitor. With GNOME animations disabled, Cosmo moves directly to the walking line on release.
 

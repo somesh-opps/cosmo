@@ -1,6 +1,7 @@
 export const PetState = Object.freeze({
     IDLE: 'idle',
     HOME: 'home',
+    FEEDING: 'feeding',
     LIFTED: 'lifted',
     WALKING: 'walking',
     SLEEPING: 'sleeping',

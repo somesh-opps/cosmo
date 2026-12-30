@@ -1,9 +1,11 @@
 import Clutter from 'gi://Clutter';
+import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import St from 'gi://St';
 import {gettext as _} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as PanelMenu from 'resource:///org/gnome/shell/ui/panelMenu.js';
+import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 
 const PET = 96;
 const HOUSE = 216;
@@ -45,20 +47,81 @@ export class PetHome {
             icon_name: 'user-home-symbolic',
             style_class: 'system-status-icon',
         }));
+        // Keep the primary action independent of the secondary popup.
+        this._menu = new PopupMenu.PopupMenu(this._button, 0.5, St.Side.TOP);
+        Main.uiGroup.add_child(this._menu.actor);
+        this._menu.actor.hide();
+        this._manager = new PopupMenu.PopupMenuManager(this._button);
+        this._manager.addMenu(this._menu);
+        this._feedItem = this._menu.addAction(_('Feed Cosmo'), () => {
+            const cancel = this._owner.isFeeding;
+            this._menu.close(false);
+            // Let the menu release its grab before the pointer preview starts.
+            if (this._pending)
+                return;
+            this._pending = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+                this._pending = 0;
+                if (cancel)
+                    this._owner.cancelFeeding();
+                else
+                    this._owner.startFeeding();
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        this._foodIcon = new St.Icon({icon_size: 24, reactive: false});
+        this._feedItem.insert_child_at_index(this._foodIcon, 0);
         this._button.connect('button-press-event', (_actor, event) => {
+            if (event.get_button() === Clutter.BUTTON_SECONDARY) {
+                this._toggleMenu();
+                return Clutter.EVENT_STOP;
+            }
             if (event.get_button() !== Clutter.BUTTON_PRIMARY)
                 return Clutter.EVENT_PROPAGATE;
+            this.closeMenu();
             toggle();
             return Clutter.EVENT_STOP;
         });
         this._button.connect('key-press-event', (_actor, event) => {
+            if ([Clutter.KEY_Menu, Clutter.KEY_Down].includes(event.get_key_symbol())) {
+                this._toggleMenu();
+                return Clutter.EVENT_STOP;
+            }
             if (![Clutter.KEY_Return, Clutter.KEY_KP_Enter, Clutter.KEY_space]
                 .includes(event.get_key_symbol()))
                 return Clutter.EVENT_PROPAGATE;
+            this.closeMenu();
             toggle();
             return Clutter.EVENT_STOP;
         });
         Main.panel.addToStatusArea(this._owner.uuid, this._button);
+    }
+
+    _toggleMenu() {
+        if (this._owner.screenShield?.locked)
+            return;
+        this._updateMenu();
+        this._menu.toggle();
+    }
+
+    _updateMenu() {
+        const o = this._owner;
+        const cancel = o.isFeeding;
+        this._foodIcon.set_gicon(o.foodIcon);
+        this._feedItem.label.text = cancel ? _('Cancel feeding') : _('Feed Cosmo');
+        this._feedItem.setSensitive(cancel || o.canFeed);
+    }
+
+    refreshMenu() {
+        if (this._menu?.isOpen)
+            this._updateMenu();
+    }
+
+    closeMenu() {
+        if (this._pending) {
+            GLib.source_remove(this._pending);
+            this._pending = 0;
+        }
+        this._menu?.close(false);
     }
 
     setAction(away) {
@@ -182,6 +245,9 @@ export class PetHome {
 
     destroy() {
         this.stop();
+        this.closeMenu();
+        this._menu?.destroy();
+        this._manager = null;
         this._button?.destroy();
         this._house.destroy();
         this._front.destroy();

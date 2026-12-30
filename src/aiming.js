@@ -5,21 +5,17 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-const BALL_SIZE = 24;
+const DEFAULT_SIZE = 24;
 const AIM_TIMEOUT = 15 * 1000;
 
-export class BallAiming {
-    constructor(extensionDir, layoutManager, isTooClose, onTargetSelected, onAimEnded) {
+export class TargetPicker {
+    constructor(file, layoutManager, isTooClose, onTargetSelected, onAimEnded) {
         if (typeof isTooClose !== 'function')
             throw new TypeError('isTooClose must be a function');
         if (typeof onTargetSelected !== 'function')
             throw new TypeError('onTargetSelected must be a function');
         if (typeof onAimEnded !== 'function')
             throw new TypeError('onAimEnded must be a function');
-
-        const file = extensionDir.resolve_relative_path('assets/common/ball.png');
-        if (!file.query_exists(null))
-            throw new Error('Missing ball image: ' + file.get_path());
 
         this._layoutManager = layoutManager;
         this._isTooClose = isTooClose;
@@ -35,10 +31,10 @@ export class BallAiming {
 
         this._preview = new St.Icon({
             gicon: new Gio.FileIcon({file}),
-            icon_size: BALL_SIZE,
+            icon_size: DEFAULT_SIZE,
             reactive: false,
         });
-        this.setBallSize(BALL_SIZE);
+        this.setSize(DEFAULT_SIZE);
         this._preview.hide();
 
         this._hintAttached = false;
@@ -63,9 +59,13 @@ export class BallAiming {
         Main.uiGroup.add_child(this._eventActor);
     }
 
-    setBallSize(size, edgeInset = size / 2) {
+    setIcon(gicon) {
+        this._preview.set_gicon(gicon);
+    }
+
+    setSize(size, edgeInset = size / 2) {
         this._edgeInset = Math.max(size / 2, edgeInset);
-        this._ballSize = size;
+        this._size = size;
         this._preview.icon_size = size;
         this._preview.set_size(size, size);
     }
@@ -125,14 +125,14 @@ export class BallAiming {
             )
         );
         const centerY = Math.max(
-            monitor.y + this._ballSize / 2,
+            monitor.y + this._size / 2,
             Math.min(
-                monitor.y + monitor.height - this._ballSize / 2,
+                monitor.y + monitor.height - this._size / 2,
                 pointerY
             )
         );
-        this._targetX = centerX - this._ballSize / 2;
-        this._preview.set_position(this._targetX, centerY - this._ballSize / 2);
+        this._targetX = centerX - this._size / 2;
+        this._preview.set_position(this._targetX, centerY - this._size / 2);
 
         const tooClose = this._isTooClose(this._targetX, monitor);
         this._preview.set_opacity(tooClose ? 90 : 215);
@@ -155,7 +155,7 @@ export class BallAiming {
         this._hint.show();
         const [, , width, height] = this._hint.get_preferred_size();
         const monitor = this._monitor;
-        const gap = this._ballSize / 2 + 10;
+        const gap = this._size / 2 + 10;
         const x = Math.max(monitor.x, Math.min(
             centerX - width / 2, monitor.x + monitor.width - width
         ));
@@ -186,7 +186,7 @@ export class BallAiming {
                 try {
                     if (!this._updateTarget(x, y, true))
                         break;
-                    accepted = this._onTargetSelected(this._targetX);
+                    accepted = this._onTargetSelected(this._targetX, this._preview.get_y());
                 } catch (error) {
                     this._finish();
                     this._onAimEnded(false);
@@ -210,11 +210,12 @@ export class BallAiming {
         return Clutter.EVENT_STOP;
     }
 
-    cancel() {
+    cancel(notify = true) {
         if (!this._finish())
             return false;
 
-        this._onAimEnded(false);
+        if (notify)
+            this._onAimEnded(false);
         return true;
     }
 

@@ -6,7 +6,8 @@ import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
 import {ACTIVITIES, ActivityTimer} from './src/activities.js';
-import {BallAiming} from './src/aiming.js';
+import {TargetPicker} from './src/aiming.js';
+import {FoodDelivery} from './src/feeding.js';
 import {Ball} from './src/ball.js';
 import {CarryingAnimation} from './src/carrying.js';
 import {CelebrationAnimation} from './src/celebration.js';
@@ -92,6 +93,8 @@ export default class CosmoExtension extends Extension {
             petType,
             panda,
             cat,
+            ball: check('assets/common/ball.png'),
+            food: check(folder + 'food.png'),
             head: check(folder + 'head.png'),
             blink: check(folder + 'blink.png'),
             torso: check(folder + 'torso.png'),
@@ -109,7 +112,6 @@ export default class CosmoExtension extends Extension {
             walk: [],
             pickup: [],
         };
-        check('assets/common/ball.png');
         const walkCount = panda ? 32 : 8;
         for (let i = 1; i <= walkCount; i++) {
             const number = String(i).padStart(2, '0');
@@ -126,6 +128,7 @@ export default class CosmoExtension extends Extension {
 
     _setPetIcons(images) {
         this._petType = images.petType;
+        this.foodIcon = new Gio.FileIcon({file: images.food});
         this._isCat = images.cat;
         this._isPanda = images.panda;
         this.openEyesIcon = new Gio.FileIcon({file: images.head});
@@ -138,6 +141,7 @@ export default class CosmoExtension extends Extension {
     _enableCosmo(images, settings) {
         this._cosmoSettings = settings;
         this.home = null;
+        this.feeding = null;
         this._atHome = settings.get_boolean('at-home');
         this._puppySize = 0;
         this._sizeChangedId = 0;
@@ -275,6 +279,11 @@ export default class CosmoExtension extends Extension {
                     return Clutter.EVENT_STOP;
 
                 const button = event.get_button();
+                if (this.isFeeding) {
+                    if (button === Clutter.BUTTON_PRIMARY)
+                        this.cancelFeeding();
+                    return Clutter.EVENT_STOP;
+                }
                 if (this._sequenceKey === 'random-activities' &&
                     (button === Clutter.BUTTON_PRIMARY || button === Clutter.BUTTON_SECONDARY))
                     this._completeSequence();
@@ -378,8 +387,8 @@ export default class CosmoExtension extends Extension {
             () => this._onCelebrationComplete()
         );
         this.celebration.panda = this._isPanda;
-        this.aiming = new BallAiming(
-            this.dir,
+        this.aiming = new TargetPicker(
+            images.ball,
             layout,
             (targetX, monitor) =>
                 this.ball.isTooClose(this._getThrowStartX(targetX, monitor), targetX),
@@ -387,6 +396,7 @@ export default class CosmoExtension extends Extension {
             () => this._resumeAfterInteraction()
         );
 
+        this.feeding = new FoodDelivery(this, images.food);
         this.home = new PetHome(this, images);
         this.home.attachButton(() => this._toggleHome());
         this.home.setAction(this._atHome);
@@ -519,7 +529,7 @@ export default class CosmoExtension extends Extension {
         this.torso.set_gicon(this.torsoIcon);
         this.tail.set_gicon(this.tailIcon);
         this._arrangePet();
-        this.aiming.setBallSize(this.ball.size, (PICKUP_SIZE - this._contactX) * this.container.scale_x);
+        this.aiming.setSize(this.ball.size, (PICKUP_SIZE - this._contactX) * this.container.scale_x);
         this.heartEffects.setPanda(images.panda);
         this.pettingReaction.panda = images.panda;
         this.celebration.panda = images.panda;
@@ -531,6 +541,7 @@ export default class CosmoExtension extends Extension {
         this.pettingReaction.setEyes(this.openEyesIcon, this.blinkIcon);
         this.celebration.setEyes(this.openEyesIcon, this.blinkIcon);
         this._syncPersonality();
+        this.home.refreshMenu();
     }
 
     _syncPersonality() {
@@ -574,7 +585,7 @@ export default class CosmoExtension extends Extension {
         this.container.set_scale(scale, scale);
         this.ball.setSize(BALL_SIZE * scale);
         // Leave enough room for the muzzle even at the edge of the screen.
-        this.aiming.setBallSize(this.ball.size, (PICKUP_SIZE - this._contactX) * scale);
+        this.aiming.setSize(this.ball.size, (PICKUP_SIZE - this._contactX) * scale);
         if (!previous)
             return;
 
@@ -590,6 +601,11 @@ export default class CosmoExtension extends Extension {
     }
 
     _onStateChanged(newState, previousState) {
+        if (previousState === PetState.FEEDING) {
+            this.feeding.stop();
+            this.walking.stop();
+        }
+
         // Resetting to idle while locked must not start a wake transition.
         if (this.screenShield?.locked)
             return;
@@ -597,7 +613,13 @@ export default class CosmoExtension extends Extension {
         if (newState === PetState.IDLE || newState === PetState.SLEEPING)
             this._syncAppearance();
 
-        if (newState === PetState.LIFTED) {
+        if (newState === PetState.FEEDING) {
+            this._stopIdleTimer();
+            this._stopTransition();
+            this._stopIdleAnimations();
+            this.walking.stop();
+            this._resetPose();
+        } else if (newState === PetState.LIFTED) {
             this._stopIdleTimer();
             this._stopIdleAnimations();
             this.walking.stop();
@@ -651,6 +673,7 @@ export default class CosmoExtension extends Extension {
             else
                 this.behaviorManager.setState(PetState.IDLE);
         }
+        this.home.refreshMenu();
     }
 
     _onDragEnded(outcome) {
@@ -674,7 +697,7 @@ export default class CosmoExtension extends Extension {
         if (!this.settings.enable_animations)
             return;
 
-        if (this.drag.active || this.pettingActive || this.ballInUse || this.aiming.active ||
+        if (this.isFeeding || this.drag.active || this.pettingActive || this.ballInUse || this.aiming.active ||
             this._isPickupActive() || this._isCarryingActive() ||
             this._isDroppingActive() || this._isCelebratingActive() ||
             this.behaviorManager.currentState === PetState.WALKING ||
@@ -717,6 +740,7 @@ export default class CosmoExtension extends Extension {
     _onPettingComplete() {
         this.pettingActive = false;
         this._syncAppearance();
+        this.home.refreshMenu();
         if (this.behaviorManager.currentState !== PetState.IDLE ||
             !this.settings.enable_animations)
             return;
@@ -947,6 +971,31 @@ export default class CosmoExtension extends Extension {
         this.sleepingActor.set_scale(1, 1);
     }
 
+    get isFeeding() {
+        return this.behaviorManager.currentState === PetState.FEEDING;
+    }
+
+    get canFeed() {
+        const state = this.behaviorManager.currentState;
+        return (state === PetState.IDLE || state === PetState.WALKING) &&
+            !this._atHome && !this.home.active && !this.screenShield?.locked &&
+            !this.drag.active && !this.aiming.active && !this.ballInUse &&
+            !this.pettingActive && !this.wakeInProgress && !this.sleepPending &&
+            this.settings.enable_animations && Boolean(Main.layoutManager.primaryMonitor);
+    }
+
+    startFeeding() {
+        if (!this.canFeed || !this.feeding.start(Main.layoutManager.primaryMonitor))
+            return;
+
+        this.behaviorManager.setState(PetState.FEEDING);
+    }
+
+    cancelFeeding() {
+        if (this.isFeeding)
+            this.behaviorManager.setState(PetState.IDLE);
+    }
+
     _toggleHome() {
         if (this.home.active || this.screenShield?.locked)
             return;
@@ -958,6 +1007,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _visitHome(away) {
+        this.home.closeMenu();
         this.home.stop();
         this._atHome = away;
         this.home.setAction(away);
@@ -991,6 +1041,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _syncActivity() {
+        this.home.closeMenu();
         this.drag.cancel(false);
         if (this._atHome || this.home.active) {
             this.behaviorManager.setState(PetState.HOME);
@@ -1097,7 +1148,7 @@ export default class CosmoExtension extends Extension {
     _startWalkingMovement(
         destination,
         speed = NORMAL_WALK_SPEED,
-        completedState = PetState.IDLE
+        onArrival = () => this.behaviorManager.setState(PetState.IDLE)
     ) {
         const startX = this.container.get_x();
         const startY = this.container.get_y();
@@ -1105,7 +1156,7 @@ export default class CosmoExtension extends Extension {
 
         if (distance === 0) {
             this.container.set_position(destination.x, destination.y);
-            this.behaviorManager.setState(completedState);
+            onArrival();
             return;
         }
 
@@ -1122,7 +1173,7 @@ export default class CosmoExtension extends Extension {
             },
             onComplete: () => {
                 this.container.set_position(destination.x, destination.y);
-                this.behaviorManager.setState(completedState);
+                onArrival();
             },
         });
     }
@@ -1140,6 +1191,7 @@ export default class CosmoExtension extends Extension {
         this.walking.stop();
         this._stopIdleAnimations();
         this._resetPose();
+        this.home.refreshMenu();
         this._startIdleAnimations();
         this._scheduleNextWalk(pausedWalk);
     }
@@ -1204,6 +1256,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _onMonitorsChanged() {
+        this.home.closeMenu();
         this.drag.cancel(false);
         if (this._atHome || this.home.active) {
             this._finishVisit();
@@ -1233,7 +1286,7 @@ export default class CosmoExtension extends Extension {
         this._syncAppearance();
         this.place();
 
-        if (this.behaviorManager.currentState === PetState.LIFTED ||
+        if (this.isFeeding || this.behaviorManager.currentState === PetState.LIFTED ||
             this.behaviorManager.currentState === PetState.WALKING ||
             this.behaviorManager.currentState === PetState.CHASING ||
             this.behaviorManager.currentState === PetState.FETCHING ||
@@ -1383,7 +1436,7 @@ export default class CosmoExtension extends Extension {
         this._startWalkingMovement(
             destination,
             CHASE_SPEED,
-            PetState.FETCHING
+            () => this.behaviorManager.setState(PetState.FETCHING)
         );
     }
 
@@ -1979,6 +2032,9 @@ export default class CosmoExtension extends Extension {
     }
 
     _cleanup() {
+        this.feeding?.destroy();
+        this.feeding = null;
+        this.foodIcon = null;
         this.home?.destroy();
         this.home = null;
         this.drag?.destroy();
