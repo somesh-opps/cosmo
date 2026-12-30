@@ -107,7 +107,7 @@ export class FoodDelivery {
         const o = this._owner;
         if (this._reduced) {
             o._resetPose();
-            this._animate(960, () => {}, () => o.cancelFeeding());
+            this._animate(960, () => {}, () => this._finishMeal());
             return;
         }
 
@@ -157,8 +157,14 @@ export class FoodDelivery {
         this._animate(duration, draw, () => {
             if (!this._reduced)
                 o._spawnClickHearts();
-            o.cancelFeeding();
+            this._finishMeal();
         });
+    }
+
+    _finishMeal() {
+        // A pending species change is applied on the way back to idle.
+        this._owner.hunger.completeMeal();
+        this._owner.cancelFeeding();
     }
 
     _schedule(meal) {

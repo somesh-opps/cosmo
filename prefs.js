@@ -95,6 +95,23 @@ export default class CosmoPreferences extends ExtensionPreferences {
         });
         activities.add(activityFrequency);
 
+        const feeding = new Adw.PreferencesGroup({
+            title: _('Feeding'),
+            description: _('Only the selected pet gets hungry. Time pauses at home and while the screen is locked.'),
+        });
+        page.add(feeding);
+        const hunger = new Adw.SwitchRow({
+            title: _('Hunger'),
+            subtitle: _('Show food requests and decline treats when full. Turn off for unlimited treats.'),
+        });
+        feeding.add(hunger);
+        const hungerRate = new Adw.ComboRow({
+            title: _('Hunger rate'),
+            subtitle: _('Time from a meal to the first food request'),
+            model: Gtk.StringList.new([_('Slow (4 h)'), _('Normal (2 h)'), _('Fast (1 h)')]),
+        });
+        feeding.add(hungerRate);
+
         const naps = new Adw.PreferencesGroup({
             title: _('Naps'),
             description: _('Cosmo finishes his walk or game before settling down.'),
@@ -160,6 +177,11 @@ export default class CosmoPreferences extends ExtensionPreferences {
             Gio.SettingsBindFlags.DEFAULT);
         randomActivities.bind_property('active', activityFrequency, 'sensitive',
             GObject.BindingFlags.SYNC_CREATE);
+        window._cosmoSettings.bind('hunger-enabled', hunger, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        window._cosmoSettings.bind('hunger-rate', hungerRate, 'selected',
+            Gio.SettingsBindFlags.DEFAULT);
+        hunger.bind_property('active', hungerRate, 'sensitive', GObject.BindingFlags.SYNC_CREATE);
         window._cosmoSettings.bind('nap-frequency', napFrequency, 'selected',
             Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('nap-length', napLength, 'selected',
@@ -250,7 +272,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
     _confirmReset(window) {
         const dialog = new Adw.AlertDialog({
             heading: _('Reset preferences and all pet personalities?'),
-            body: _('This brings back the dog, clears the saved drop position and restores the default size, walks, naps and animations.'),
+            body: _('This brings back the dog, clears the saved drop position and restores the default size, walks, feeding, naps and animations. Hunger progress is kept.'),
         });
         dialog.add_response('cancel', _('Cancel'));
         dialog.add_response('reset', _('Reset'));
@@ -265,7 +287,8 @@ export default class CosmoPreferences extends ExtensionPreferences {
             const settings = window._cosmoSettings;
             let skipped = false;
             for (const key of settings.settings_schema.list_keys()) {
-                if (settings.get_user_value(key) === null)
+                // Saved meal progress belongs to the pet, not its preferences.
+                if (key.endsWith('-hunger') || settings.get_user_value(key) === null)
                     continue;
                 if (settings.is_writable(key))
                     settings.reset(key);

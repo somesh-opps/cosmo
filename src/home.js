@@ -70,6 +70,11 @@ export class PetHome {
         });
         this._foodIcon = new St.Icon({icon_size: 24, reactive: false});
         this._feedItem.insert_child_at_index(this._foodIcon, 0);
+        this._status = new St.Label({
+            reactive: false, y_align: Clutter.ActorAlign.CENTER,
+            style: 'font-size: 0.9em; margin-left: 12px;',
+        });
+        this._feedItem.add_child(this._status);
         this._button.connect('button-press-event', (_actor, event) => {
             if (event.get_button() === Clutter.BUTTON_SECONDARY) {
                 this._toggleMenu();
@@ -108,7 +113,9 @@ export class PetHome {
         const cancel = o.isFeeding;
         this._foodIcon.set_gicon(o.foodIcon);
         this._feedItem.label.text = cancel ? _('Cancel feeding') : _('Feed Cosmo');
-        this._feedItem.setSensitive(cancel || o.canFeed);
+        this._status.text = o.hunger.label;
+        this._status.visible = !cancel && Boolean(this._status.text);
+        this._feedItem.setSensitive(cancel || o.canOfferFood);
     }
 
     refreshMenu() {

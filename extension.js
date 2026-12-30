@@ -12,6 +12,7 @@ import {FoodDelivery} from './src/feeding.js';
 import {Ball} from './src/ball.js';
 import {CarryingAnimation} from './src/carrying.js';
 import {CelebrationAnimation} from './src/celebration.js';
+import {Hunger} from './src/hunger.js';
 import {PetHome} from './src/home.js';
 import {PetDrag} from './src/drag.js';
 import {DroppingAnimation} from './src/dropping.js';
@@ -149,6 +150,7 @@ export default class CosmoExtension extends Extension {
         this._cosmoSettings = settings;
         this.home = null;
         this.feeding = null;
+        this.hunger = null;
         this._atHome = settings.get_boolean('at-home');
         this._puppySize = 0;
         this._sizeChangedId = 0;
@@ -405,6 +407,7 @@ export default class CosmoExtension extends Extension {
 
         this.feeding = new FoodDelivery(this, images.food);
         this.home = new PetHome(this, images);
+        this.hunger = new Hunger(this);
         this.home.attachButton(() => this._toggleHome());
         this.home.setAction(this._atHome);
 
@@ -475,6 +478,8 @@ export default class CosmoExtension extends Extension {
             watch(key, () => this._syncPersonality());
         this._personality = personalityFor(this._cosmoSettings, this._petType);
         watch('show-hearts', updateHearts);
+        for (const key of ['hunger-enabled', 'hunger-rate'])
+            watch(key, () => this.hunger.sync());
         watch('at-home', () => {
             const away = this._cosmoSettings.get_boolean('at-home');
             if (away !== this._atHome)
@@ -548,7 +553,7 @@ export default class CosmoExtension extends Extension {
         this.pettingReaction.setEyes(this.openEyesIcon, this.blinkIcon);
         this.celebration.setEyes(this.openEyesIcon, this.blinkIcon);
         this._syncPersonality();
-        this.home.refreshMenu();
+        this.hunger.sync();
     }
 
     _syncPersonality() {
@@ -608,6 +613,7 @@ export default class CosmoExtension extends Extension {
     }
 
     _onStateChanged(newState, previousState) {
+        this.hunger?.hide();
         if (previousState === PetState.FEEDING) {
             this.feeding.stop();
             this.walking.stop();
@@ -986,6 +992,10 @@ export default class CosmoExtension extends Extension {
     }
 
     get canFeed() {
+        return this.hunger.level !== 0 && this.canOfferFood;
+    }
+
+    get canOfferFood() {
         const state = this.behaviorManager.currentState;
         return (state === PetState.IDLE || state === PetState.WALKING) &&
             !this._atHome && !this.home.active && !this.screenShield?.locked &&
@@ -995,7 +1005,13 @@ export default class CosmoExtension extends Extension {
     }
 
     startFeeding() {
-        if (!this.canFeed || !this.feeding.start(Main.layoutManager.primaryMonitor))
+        if (!this.canOfferFood)
+            return;
+        if (this.hunger.level === 0) {
+            this.hunger.refuse();
+            return;
+        }
+        if (!this.feeding.start(Main.layoutManager.primaryMonitor))
             return;
 
         this.behaviorManager.setState(PetState.FEEDING);
@@ -1020,6 +1036,8 @@ export default class CosmoExtension extends Extension {
         this.home.closeMenu();
         this.home.stop();
         this._atHome = away;
+        if (away)
+            this.hunger.sync();
         this.home.setAction(away);
         this.drag.cancel(false);
         this.behaviorManager.setState(PetState.HOME);
@@ -1042,6 +1060,7 @@ export default class CosmoExtension extends Extension {
         this.home.stop();
         this.container.visible = !this._atHome && !this.screenShield?.locked;
         this.container.reactive = !this._atHome;
+        this.hunger.sync();
         this._syncAppearance();
         if (!this._atHome) {
             this.behaviorManager.setState(PetState.IDLE);
@@ -1058,6 +1077,7 @@ export default class CosmoExtension extends Extension {
             this._finishVisit();
             return;
         }
+        this.hunger.sync();
         const locked = Boolean(this.screenShield?.locked);
         this.container.visible = !locked;
         if (!locked && this.settings.enable_animations) {
@@ -1254,9 +1274,11 @@ export default class CosmoExtension extends Extension {
             }
         );
         this._syncActivityTimer();
+        this.hunger.maybeAsk();
     }
 
     _stopIdleTimer() {
+        this.hunger?.hide();
         this._activityTimer?.pause();
         if (!this.idleTimerId)
             return;
@@ -2042,6 +2064,8 @@ export default class CosmoExtension extends Extension {
     }
 
     _cleanup() {
+        this.hunger?.destroy();
+        this.hunger = null;
         this.feeding?.destroy();
         this.feeding = null;
         this.foodIcon = null;

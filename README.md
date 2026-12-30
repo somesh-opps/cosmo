@@ -87,6 +87,8 @@ gnome-extensions prefs cosmo@somesh-opps.github.io
 | Walking frequency | Occasional, Normal, Frequent | 8–20 seconds between walks |
 | Random activities | On, Off | On |
 | Activity frequency | Occasional, Normal, Frequent | 1–3 minutes of sitting |
+| Hunger | On, Off | On |
+| Hunger rate | Slow, Normal, Fast | Normal (2 hours to Hungry) |
 | Nap frequency | Occasional, Normal, Frequent | 3–6 minutes awake |
 | Nap length | Short, Normal, Long | 1–3 minutes asleep |
 
@@ -105,6 +107,22 @@ Choose **General → Personality** for the selected pet. Cosmo saves each pet’
 Under **General → While sitting**, choose how often the dog scratches his ear, the cat grooms himself or the panda snacks on bamboo. The base wait is 3–5 minutes on **Occasional** and 20–45 seconds on **Frequent**. Only sitting time counts. Click to interrupt an activity and pet Cosmo, drag him or start fetch. Reduced motion skips these activities.
 
 For a quieter desktop, try **Small** and **Occasional** walks. For a more active pet, try **Brisk** and **Frequent** walks.
+
+### Hunger and feeding
+
+Right-click the house to check the selected pet’s hunger. Each pet starts **Satisfied** so you can feed it right away. A completed meal resets that pet to **Full**. Offer food while full and Cosmo replies “Full, thanks!” Cancelling a meal or watching the panda’s random bamboo activity leaves progress unchanged.
+
+Only time with that pet on the desktop counts, including naps. Going home, switching to another pet, locking the screen or disabling GNOME animations pauses the clock. Cosmo saves progress across sessions. Changing the rate affects future time only.
+
+| Hunger level | Slow | Normal | Fast |
+| --- | --- | --- | --- |
+| Full | After eating | After eating | After eating |
+| Satisfied | 1 hour | 30 minutes | 15 minutes |
+| Peckish | 2 hours | 1 hour | 30 minutes |
+| Hungry | 4 hours | 2 hours | 1 hour |
+| Very hungry | 6 hours | 3 hours | 90 minutes |
+
+At **Hungry** and **Very hungry**, a small bubble shows the pet’s favourite food during a quiet moment. There are no penalties or system notifications. Turn off **General → Feeding → Hunger** to pause progress, hide requests and offer unlimited treats. Resetting preferences keeps each pet’s progress.
 
 ### Animations
 
