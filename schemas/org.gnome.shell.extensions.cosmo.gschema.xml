@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <schemalist>
   <schema id="org.gnome.shell.extensions.cosmo" path="/org/gnome/shell/extensions/cosmo/">
+    <key name="at-home" type="b">
+      <default>false</default>
+      <summary>Cosmo is at home</summary>
+      <description>Keep the pet off the desktop until called back from the panel.</description>
+    </key>
     <key name="pet-type" type="u">
       <range min="0" max="2"/>
       <default>0</default>

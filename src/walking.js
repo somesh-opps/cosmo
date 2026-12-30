@@ -87,12 +87,17 @@ export class WalkingAnimation {
         this._showFrame(Math.round(distance * count / this._gait.stride) % count);
     }
 
-    carryStep(distance, grip, facing, scale = 1) {
-        if (!this._gait) {
+    stepAtDistance(distance) {
+        if (this._gait)
+            this._stepAt(distance);
+        else
             this._showFrame(Math.floor(distance * this.frames.length / 80) % this.frames.length);
+    }
+
+    carryStep(distance, grip, facing, scale = 1) {
+        this.stepAtDistance(this._gait ? distance / scale : distance);
+        if (!this._gait)
             return;
-        }
-        this._stepAt(distance / scale);
         let [x, y] = this._gait.mouth[this.currentFrame];
         if (this._gait === PANDA) {
             x = SIZE / 2 + (x - SIZE / 2) * PANDA_SCALE;

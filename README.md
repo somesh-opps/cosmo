@@ -40,8 +40,11 @@ If your extension directory is a symlink to a development checkout, update the c
 
 ## Controls
 
+Click the house to send Cosmo home. He says “Bye!”, walks inside and disappears along with the house. Click the same icon to bring him out again. The dog, panda and cat all use their own walk. Walks and naps pause while Cosmo is home, and he stays there across logins. If you turn off animations or request reduced motion, the button hides or shows Cosmo immediately.
+
 | Action | Mouse or keyboard |
 | --- | --- |
+| Send Cosmo home or call him back | Click the house icon in the top bar |
 | Move Cosmo | Hold the left button on a sitting or walking pet and drag. Release to land on the walking line. |
 | Cancel a drag | Press Esc or right-click while holding the pet |
 | Pet Cosmo | Left-click while he’s sitting |
