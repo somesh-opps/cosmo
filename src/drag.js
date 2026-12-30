@@ -8,9 +8,15 @@ const SIZE = 96;
 const THRESHOLD = 6;
 const TIMEOUT_MS = 30000;
 
-// Match head sizes across the sitting and suspended portraits.
+// The dog artwork has different margins in lift, tuck and land. Match
+// the seated ear span (70% of the canvas) and align the face and paws.
 const STYLES = [
-    {scale: 1.13, sway: 8, settle: 210, squash: 0.105},
+    {
+        scale: 1.255, tuckScale: 1.222, landScale: 1.10,
+        offsetX: [-6.5, -5.5, -1.5], landY: 1.5,
+        pawPadding: [0.019, 0.060], floorPadding: 0.003,
+        sway: 8, settle: 165, squash: 0,
+    },
     {scale: 1.21, sway: 5, settle: 270, squash: 0.135},
     {scale: 1.30, sway: 10, settle: 165, squash: 0.07},
 ];
@@ -67,6 +73,10 @@ export class PetDrag {
             icon.destroy();
         this._icons = icons;
         this._style = STYLES[images.petType];
+        const {offsetX, landY} = this._style;
+        if (offsetX) {
+            icons.forEach((icon, i) => icon.set_position(offsetX[i], i === 2 ? landY : 0));
+        }
     }
 
     get active() {
@@ -159,9 +169,9 @@ export class PetDrag {
                 return;
             p.lifted = true;
             this._onLift();
-            const {scale} = this._style;
+            const {scale, tuckScale = scale} = this._style;
             this._icons[0].set_scale(scale, scale);
-            this._icons[1].set_scale(scale, scale);
+            this._icons[1].set_scale(tuckScale, tuckScale);
             this._pose(0);
             p.lastX = p.x;
             p.lastTime = GLib.get_monotonic_time();
@@ -188,8 +198,10 @@ export class PetDrag {
 
     _clearance(index) {
         const {size} = this._press;
-        const padding = index === 0 ? 0.018 : 0.066;
-        return size * ((0.68 - padding) * this._style.scale - 0.68 + 0.02);
+        const {pawPadding, floorPadding = 0.02} = this._style;
+        const padding = pawPadding?.[index] ?? (index === 0 ? 0.018 : 0.066);
+        const scale = this._icons[index].scale_y;
+        return size * ((0.68 - padding) * scale - 0.68 + floorPadding);
     }
 
     _drop() {
@@ -223,7 +235,8 @@ export class PetDrag {
                 const t = Math.min(1, (elapsed - fall) / this._style.settle);
                 const impact = this._style.squash * Math.min(1, 0.28 + height / (2 * p.size));
                 const bend = impact * Math.sin(t * Math.PI * 2) * (1 - t) ** 2 * 1.65;
-                this._icons[2].set_scale(1 + bend * 0.48, 1 - bend);
+                const {landScale = 1} = this._style;
+                this._icons[2].set_scale(landScale * (1 + bend * 0.48), landScale * (1 - bend));
             }
         }, () => {
             this._actor.set_position(x, p.floor);
