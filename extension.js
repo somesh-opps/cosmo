@@ -54,8 +54,15 @@ const WALK_INTERVALS = [
 // Time in each complete pose, in milliseconds. Hold the peak of the yawn
 // and the deepest stretch. The cat pauses on its arch, the panda on its reach.
 const YAWN_MS = [210, 170, 425, 170, 225, 150, 190];
+const DOG_YAWN_MS = [105, 95, 205, 90, 100, 95, 110];
+// Vertical motion at each pose boundary, in percent above/below rest.
+// Follow the inhale, settle and push up from the paws without moving the floor.
+const DOG_NAP_MOTION = {
+    'sleep-yawning': [0, -1, 0, -1, -2, -3, -1, 0],
+    'wake-stretching': [0, 1, 2, 0, 1, -2, 1, 0, 0],
+};
 const STRETCH_MS = [
-    [210, 170, 150, 140, 330, 290, 145, 155], // dog
+    [100, 95, 85, 85, 155, 150, 95, 105], // dog
     [225, 175, 160, 155, 170, 430, 185, 185], // panda
     [200, 165, 130, 145, 310, 350, 160, 155], // cat
 ];
@@ -786,7 +793,7 @@ export default class CosmoExtension extends Extension {
         this.sleepEffects.stop();
         this.heartEffects.stop();
         this._stopSleepingBreathing();
-        this._playSequence('sleep-yawning', YAWN_MS, () => {
+        this._playSequence('sleep-yawning', this._petType === 0 ? DOG_YAWN_MS : YAWN_MS, () => {
             this.sleepingActor.set_scale(1, 1);
             this.sleepingActor.show();
             this._syncAppearance();
@@ -891,8 +898,13 @@ export default class CosmoExtension extends Extension {
 
         const poses = this._sequenceFrames[key];
         const frames = order ? order.map(i => poses[i]) : poses;
+        const motion = this._petType === 0 ? DOG_NAP_MOTION[key] : null;
         this._sequenceKey = key;
         this._sequenceDone = done;
+        if (motion) {
+            for (const pose of frames)
+                pose.set_pivot_point(0.5, 1);
+        }
         this._sequencePose = frames[0];
         this._sequencePose.opacity = 255;
         let index = 0;
@@ -904,17 +916,28 @@ export default class CosmoExtension extends Extension {
         this.transitionTimeline = clock;
         this.transitionFrameId = clock.connect('new-frame', () => {
             const elapsed = clock.get_elapsed_time();
-            if (elapsed < next || index === frames.length - 1)
-                return;
-            // Skip overdue frames after a delayed redraw.
-            while (elapsed >= next && index < frames.length - 1)
-                next += holds[++index];
-            this._sequencePose.opacity = 0;
-            this._sequencePose = frames[index];
-            this._sequencePose.opacity = 255;
+            if (elapsed >= next && index < frames.length - 1) {
+                // Skip overdue frames after a delayed redraw.
+                while (elapsed >= next && index < frames.length - 1)
+                    next += holds[++index];
+                this._hideSequencePose();
+                this._sequencePose = frames[index];
+                this._sequencePose.opacity = 255;
+            }
+            if (motion) {
+                const phase = 1 - (next - elapsed) / holds[index];
+                const ease = (1 - Math.cos(Math.PI * phase)) / 2;
+                const lift = motion[index] + (motion[index + 1] - motion[index]) * ease;
+                this._sequencePose.scale_y = 1 + lift / 100;
+            }
         });
         this.transitionCompletedId = clock.connect('completed', () => this._completeSequence());
         clock.start();
+    }
+
+    _hideSequencePose() {
+        this._sequencePose.opacity = 0;
+        this._sequencePose.scale_y = 1;
     }
 
     _completeSequence() {
@@ -930,7 +953,7 @@ export default class CosmoExtension extends Extension {
         this.transitionTimeline.disconnect(this.transitionCompletedId);
         this.transitionTimeline.stop();
         this.transitionTimeline = null;
-        this._sequencePose.opacity = 0;
+        this._hideSequencePose();
         this._sequencePose = null;
         this._sequenceKey = null;
         this._sequenceDone = null;
