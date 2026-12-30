@@ -135,7 +135,7 @@ export class PetDrag {
                 if (this._press.lifted)
                     this._drop();
                 else
-                    this._finish(true);
+                    this._finish('click');
             }
             break;
         case Clutter.EventType.BUTTON_PRESS:
@@ -213,7 +213,7 @@ export class PetDrag {
         const height = Math.max(0, p.floor - this._clearance(tuck ? 1 : 0) - start);
         if (!p.animate) {
             this._actor.set_position(x, p.floor);
-            this._finish(false);
+            this._finish('drop');
             return;
         }
 
@@ -240,7 +240,7 @@ export class PetDrag {
             }
         }, () => {
             this._actor.set_position(x, p.floor);
-            this._finish(false);
+            this._finish('drop');
         });
     }
 
@@ -279,7 +279,7 @@ export class PetDrag {
         grab?.dismiss();
     }
 
-    _finish(click, notify = true) {
+    _finish(outcome, notify = true) {
         this._ungrab();
         this._stopClock();
         this._press = null;
@@ -289,7 +289,7 @@ export class PetDrag {
             icon.set_scale(1, 1);
         }
         if (notify)
-            this._onEnd(click);
+            this._onEnd(outcome);
     }
 
     cancel(notify = true) {
@@ -297,7 +297,7 @@ export class PetDrag {
             return;
         if (this._press.lifted)
             this._actor.set_position(this._press.origin, this._press.floor);
-        this._finish(false, notify);
+        this._finish('cancel', notify);
     }
 
     destroy() {

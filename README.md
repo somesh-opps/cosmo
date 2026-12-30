@@ -52,6 +52,8 @@ If your extension directory is a symlink to a development checkout, update the c
 
 A small movement of less than 6 pixels still counts as a click. Dragging stays on the primary monitor. With GNOME animations disabled, Cosmo moves directly to the walking line on release.
 
+Cosmo remembers where you last dropped him. He starts there when you log in or re-enable the extension. All three pets share this spot. Walks, fetch and cancelled drags leave it unchanged. If your primary display changes, Cosmo keeps the same relative spot along the bottom.
+
 If the ball looks dim and the throw doesn’t launch, aim farther left or right. Cosmo needs room to run.
 
 ## Preferences
@@ -85,7 +87,7 @@ For a quieter desktop, try **Small** and **Occasional** walks. For a more active
 
 All seven switches start on. If you disable animations in GNOME, Cosmo stays still until you enable them again.
 
-To bring back the dog and restore all 13 preferences, open **General → Reset to Defaults…** and confirm with **Reset**. Choose **Cancel** to keep your choices.
+To bring back the dog, clear the saved drop position and restore all preferences, open **General → Reset to Defaults…** and confirm with **Reset**. Choose **Cancel** to keep your choices.
 
 ## Managing Cosmo
 

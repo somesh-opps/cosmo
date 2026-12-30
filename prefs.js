@@ -182,7 +182,7 @@ export default class CosmoPreferences extends ExtensionPreferences {
     _confirmReset(window) {
         const dialog = new Adw.AlertDialog({
             heading: _('Reset Cosmo’s preferences?'),
-            body: _('This brings back the dog and restores the default size, walks, naps and animations.'),
+            body: _('This brings back the dog, clears the saved drop position and restores the default size, walks, naps and animations.'),
         });
         dialog.add_response('cancel', _('Cancel'));
         dialog.add_response('reset', _('Reset'));

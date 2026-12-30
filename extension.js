@@ -241,7 +241,7 @@ export default class CosmoExtension extends Extension {
         this.pettingReaction.panda = this._isPanda;
         this.drag = new PetDrag(this.container, images,
             () => this.behaviorManager.setState(PetState.LIFTED),
-            click => this._onDragEnded(click));
+            outcome => this._onDragEnded(outcome));
         this.clickId = this.container.connect(
             'button-press-event',
             (_actor, event) => {
@@ -572,14 +572,16 @@ export default class CosmoExtension extends Extension {
         }
     }
 
-    _onDragEnded(click) {
+    _onDragEnded(outcome) {
         if (this.behaviorManager.currentState === PetState.LIFTED) {
+            if (outcome === 'drop')
+                this._rememberDrop();
             this.behaviorManager.setState(PetState.IDLE);
             return;
         }
 
         this._syncAppearance();
-        if (click) {
+        if (outcome === 'click') {
             this._spawnClickHearts();
             this._startPettingReaction();
         }
@@ -1767,13 +1769,29 @@ export default class CosmoExtension extends Extension {
         );
     }
 
+    _rememberDrop() {
+        const m = Main.layoutManager.primaryMonitor;
+        if (!m || m.width <= this._puppySize ||
+            !this._cosmoSettings.is_writable('drop-position'))
+            return;
+
+        // Store a fraction of the usable width so both edges stay anchored
+        // when the primary monitor changes size or moves to a new origin.
+        const x = this.container.get_x() - m.x;
+        const fraction = Math.max(0, Math.min(1, x / (m.width - this._puppySize)));
+        this._cosmoSettings.set_double('drop-position', fraction);
+    }
+
     place() {
         const m = Main.layoutManager.primaryMonitor;
 
         if (!m) return;
 
+        const span = Math.max(0, m.width - this._puppySize);
+        const saved = this._cosmoSettings.get_double('drop-position');
+        const offset = saved >= 0 ? Math.round(saved * span) : Math.max(0, span - RIGHT);
         this.container.set_position(
-            m.x + m.width - this._puppySize - RIGHT,
+            m.x + offset,
             m.y + m.height - this._puppySize - BOTTOM
         );
     }
