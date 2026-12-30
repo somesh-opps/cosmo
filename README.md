@@ -58,7 +58,9 @@ Click the house to send Cosmo home. He says “Bye!”, walks inside and disappe
 
 The house menu shows a biscuit for the dog, a fish for the cat or bamboo for the panda. You can also open it with the Menu key or Down arrow while the house has keyboard focus. Select **Feed Cosmo** while Cosmo is sitting or taking a walk. Food placement times out after 15 seconds.
 
-Food lands on the walking line of the primary monitor. Cosmo walks over if the food is out of reach, then the food fades and hearts appear if enabled. With reduced motion, Cosmo goes straight to the food without the drop or walk animation. Feeding is unavailable while Cosmo is home, asleep, playing fetch or being handled, or when GNOME animations are disabled.
+Food lands on the walking line of the primary monitor. Cosmo walks over if needed and sniffs the food. The dog picks up a biscuit and wags its tail while chewing. The cat takes small bites of fish and washes its face. The panda sits and holds bamboo in both paws while nibbling. Hearts appear after the last bite if enabled.
+
+You can feed Cosmo even with random activities turned off. With reduced motion, Cosmo goes straight to the food and skips the drop, walk, eating animation and hearts. Feeding is unavailable while Cosmo is home, asleep, playing fetch or being handled, or when GNOME animations are disabled.
 
 A small movement of less than 6 pixels still counts as a click. Dragging stays on the primary monitor. With GNOME animations disabled, Cosmo moves directly to the walking line on release.
 

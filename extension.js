@@ -7,6 +7,7 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
 import {ACTIVITIES, ActivityTimer} from './src/activities.js';
 import {TargetPicker} from './src/aiming.js';
+import {MEALS} from './src/meals.js';
 import {FoodDelivery} from './src/feeding.js';
 import {Ball} from './src/ball.js';
 import {CarryingAnimation} from './src/carrying.js';
@@ -109,9 +110,15 @@ export default class CosmoExtension extends Extension {
                 check(folder + `stretching/stretch-0${i + 1}.png`)),
             activity: Array.from({length: 12}, (_, i) =>
                 check(folder + 'activities/activity-' + String(i + 1).padStart(2, '0') + '.png')),
+            eating: [],
             walk: [],
             pickup: [],
         };
+        const eatCount = Math.max(0, ...(MEALS[petType].eat ?? []).map(([n]) => n));
+        for (let i = 1; i <= eatCount; i++) {
+            const number = String(i).padStart(2, '0');
+            images.eating.push(check(folder + `eating/eat-${number}.png`));
+        }
         const walkCount = panda ? 32 : 8;
         for (let i = 1; i <= walkCount; i++) {
             const number = String(i).padStart(2, '0');
@@ -804,6 +811,8 @@ export default class CosmoExtension extends Extension {
         // playback can leave stale frames visible while the new file loads.
         const load = (key, files) => {
             const frames = this._sequenceFrames[key] ??= [];
+            while (frames.length > files.length)
+                frames.pop().destroy();
             files.forEach((file, i) => {
                 const gicon = new Gio.FileIcon({file});
                 if (frames[i]) {
@@ -821,6 +830,7 @@ export default class CosmoExtension extends Extension {
         load('sleep-yawning', images.yawn);
         load('wake-stretching', images.stretch);
         load('random-activities', images.activity);
+        load('eating', images.eating);
     }
 
     _sequenceMotionEnabled(key) {

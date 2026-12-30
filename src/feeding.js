@@ -2,6 +2,7 @@ import Clutter from 'gi://Clutter';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {TargetPicker} from './aiming.js';
+import {MEALS} from './meals.js';
 
 const APPROACH_SPEED = 105;
 const FOOD_RATIO = 0.36;
@@ -46,6 +47,9 @@ export class FoodDelivery {
             gicon: o.foodIcon, icon_size: size, width: size, height: size,
             reactive: false,
         });
+        this._direction = x + size / 2 < o.container.get_x() + o._puppySize / 2 ? -1 : 1;
+        this._food.set_pivot_point(0.5, 0.5);
+        this._food.set_scale(this._direction, 1);
         this._food.set_position(x, y);
         Main.layoutManager.addChrome(this._food, {affectsStruts: false, trackFullscreen: true});
         this._attached = true;
@@ -77,8 +81,8 @@ export class FoodDelivery {
         const width = o._puppySize;
         const start = o.container.get_x();
         const delta = center - (start + width / 2);
-        const direction = delta < 0 ? -1 : 1;
-        const reach = width * 0.55;
+        const direction = this._direction;
+        const reach = width * MEALS[o._petType].reach;
         const target = clamp(center - width / 2 - direction * reach,
             monitor.x, monitor.x + monitor.width - width);
         if (Math.abs(delta) <= reach || Math.abs(target - start) < 1) {
@@ -101,20 +105,112 @@ export class FoodDelivery {
 
     _arrive() {
         const o = this._owner;
-        o._resetPose();
-        // Hold the food beside the pet, then clear the desktop.
-        this._animate(960, t => {
-            if (!this._reduced)
-                this._food.opacity = Math.round(255 * Math.min(1, (1 - t) * 3));
-        }, () => {
+        if (this._reduced) {
+            o._resetPose();
+            this._animate(960, () => {}, () => o.cancelFeeding());
+            return;
+        }
+
+        const meal = MEALS[o._petType];
+        const {steps, contact, duration} = this._schedule(meal);
+        o.walking.actor.hide();
+        o.pet.hide();
+        const start = this._food.get_x();
+        const width = o._puppySize;
+        const middle = o.container.get_x() + (width - this._size) / 2;
+        const grip = middle + this._direction * width * meal.reach;
+        const ground = this._food.get_y();
+        let index = -1;
+        const draw = t => {
+            if (this._reduced) {
+                o.cancelFeeding();
+                return;
+            }
+            const elapsed = t * duration;
+            if (elapsed < contact) {
+                const pull = meal.sit ? Math.max(0, 1 - (contact - elapsed) / meal.sit) : 0;
+                const bend = Math.min(1, elapsed / 300);
+                const x = start + (grip - start) * bend + (middle - grip) * pull;
+                this._alignFood(x, ground, bend, pull);
+            }
+            if (index >= 0 && elapsed < steps[index].until)
+                return;
+
+            // Skip overdue poses after a delayed redraw.
+            while (index < steps.length - 1 && (index < 0 || elapsed >= steps[index].until))
+                index++;
+            this._clearPose();
+            this._food.opacity = elapsed < contact ? 255 : 0;
+            const {actor, facing, pickup} = steps[index];
+            this._pose = actor;
+            if (pickup !== null) {
+                o.pickup.showPose(pickup);
+                actor.show();
+            } else {
+                actor.set_pivot_point(0.5, 0.5);
+                actor.opacity = 255;
+            }
+            actor.set_scale(facing, 1);
+        };
+
+        draw(0);
+        this._animate(duration, draw, () => {
             if (!this._reduced)
                 o._spawnClickHearts();
             o.cancelFeeding();
         });
     }
 
+    _schedule(meal) {
+        const o = this._owner;
+        const frames = o._sequenceFrames;
+        const steps = [];
+        let duration = 0;
+        const add = (actor, ms, facing, pickup = null) => {
+            duration += ms;
+            steps.push({actor, until: duration, facing, pickup});
+        };
+
+        for (const [n, ms] of meal.sniff)
+            add(o.pickup.actor, ms, this._direction, n - 1);
+        // This pose sits back on the haunches facing left in the source art.
+        if (meal.sit)
+            add(frames['wake-stretching'][2], meal.sit, -this._direction);
+        const contact = duration;
+        for (const [n, ms] of meal.eat ?? [])
+            add(frames.eating[n - 1], ms, n < meal.front ? this._direction : 1);
+        for (const [n, ms] of meal.finish ?? [])
+            add(frames['random-activities'][n - 1], ms, o._isPanda ? this._direction : 1);
+
+        return {steps, contact, duration};
+    }
+
+    // Match the position and size of the snack painted into the first
+    // bite. The panda draws the bamboo across its lap as it sits.
+    _alignFood(x, ground, bend, pull) {
+        const o = this._owner;
+        const shrink = (o._isPanda ? 0.38 : 0.2) * bend;
+        const scale = 1 - shrink + 0.6 * pull * pull;
+        const drop = shrink * (o._isPanda ? 0.47 : 0.3);
+        this._food.set_position(x, ground + this._size * (drop - 0.28 * pull));
+        this._food.set_scale(scale * this._direction, scale);
+        const tilt = o._isPanda ? -120 * pull : o._isCat ? 0 : 16 * bend;
+        this._food.rotation_angle_z = this._direction * tilt;
+    }
+
+    _clearPose() {
+        if (!this._pose)
+            return;
+        if (this._pose === this._owner.pickup.actor)
+            this._pose.hide();
+        else
+            this._pose.opacity = 0;
+        this._pose.set_scale(1, 1);
+        this._pose = null;
+    }
+
     _animate(duration, draw, done) {
-        const clock = new Clutter.Timeline({actor: this._food, duration});
+        const clock = new Clutter.Timeline({actor: this._owner.container, duration});
         this._clock = clock;
         this._frameId = clock.connect('new-frame', () => draw(clock.get_progress()));
         this._doneId = clock.connect('completed', () => {
@@ -136,6 +232,7 @@ export class FoodDelivery {
     stop() {
         this._picker.cancel(false);
         this._stopClock();
+        this._clearPose();
         if (this._attached)
             Main.layoutManager.removeChrome(this._food);
         this._attached = false;
