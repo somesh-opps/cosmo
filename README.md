@@ -75,10 +75,14 @@ gnome-extensions prefs cosmo@somesh-opps.github.io
 | Pet size | Small, Normal, Large, Extra Large | Normal (96 px) |
 | Walking pace | Slow, Normal, Brisk | Normal (45 px/s) |
 | Walking frequency | Occasional, Normal, Frequent | 8–20 seconds between walks |
+| Random activities | On, Off | On |
+| Activity frequency | Occasional, Normal, Frequent | 1–3 minutes of sitting |
 | Nap frequency | Occasional, Normal, Frequent | 3–6 minutes awake |
 | Nap length | Short, Normal, Long | 1–3 minutes asleep |
 
 Choose **General → Appearance → Pet** to choose Dog, Panda or Cat. All three share your preferences and can play fetch. Cosmo finishes his walk or game before switching pets, changing size or settling down for a nap. A new pace takes effect on his next walk. Fetch keeps its usual speed. Changing nap length leaves the current nap undisturbed.
+
+Under **General → While sitting**, choose how often the dog scratches his ear, the cat grooms himself or the panda snacks on bamboo. **Occasional** waits 3–5 minutes and **Frequent** waits 20–45 seconds. Only sitting time counts. Click to interrupt an activity and pet Cosmo, drag him or start fetch. Reduced motion skips these activities.
 
 For a quieter desktop, try **Small** and **Occasional** walks. For a more active pet, try **Brisk** and **Frequent** walks.
 

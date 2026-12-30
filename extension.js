@@ -5,6 +5,7 @@ import St from 'gi://St';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {BehaviorManager, PetState} from './src/behavior.js';
+import {ACTIVITIES, ActivityTimer} from './src/activities.js';
 import {BallAiming} from './src/aiming.js';
 import {Ball} from './src/ball.js';
 import {CarryingAnimation} from './src/carrying.js';
@@ -102,6 +103,8 @@ export default class CosmoExtension extends Extension {
             yawn: YAWN_MS.map((_, i) => check(folder + `yawning/yawn-0${i + 1}.png`)),
             stretch: STRETCH_MS[petType].map((_, i) =>
                 check(folder + `stretching/stretch-0${i + 1}.png`)),
+            activity: Array.from({length: 12}, (_, i) =>
+                check(folder + 'activities/activity-' + String(i + 1).padStart(2, '0') + '.png')),
             walk: [],
             pickup: [],
         };
@@ -141,6 +144,7 @@ export default class CosmoExtension extends Extension {
         this._animationSignalIds = [];
         this._idleAnimationsActive = false;
         this.idleTimerId = 0;
+        this._activityTimer = new ActivityTimer();
         this.chaseDelayTimerId = 0;
         this.ballInUse = false;
         this.pickup = null;
@@ -171,9 +175,9 @@ export default class CosmoExtension extends Extension {
         this.screenShield = null;
         this.screenShieldId = 0;
         this.transitionTimeline = null;
-        this._napFrames = {};
-        this._napPose = null;
-        this._napKey = null;
+        this._sequenceFrames = {};
+        this._sequencePose = null;
+        this._sequenceKey = null;
         this._motionId = 0;
 
         this.behaviorManager = new BehaviorManager((newState, previousState) => {
@@ -244,7 +248,7 @@ export default class CosmoExtension extends Extension {
         this.container.add_child(this.pet);
         this.container.add_child(this.walking.actor);
         this.container.add_child(this.sleepingActor);
-        this._setNapFrames(images);
+        this._setSequenceFrames(images);
         this.sleepEffects = new SleepEffects(this.container);
         this.heartEffects = new HeartEffects(Main.layoutManager);
         this.heartEffects.setPanda(this._isPanda);
@@ -270,6 +274,10 @@ export default class CosmoExtension extends Extension {
                     return Clutter.EVENT_STOP;
 
                 const button = event.get_button();
+                if (this._sequenceKey === 'random-activities' &&
+                    (button === Clutter.BUTTON_PRIMARY || button === Clutter.BUTTON_SECONDARY))
+                    this._completeSequence();
+
                 if (button === Clutter.BUTTON_SECONDARY) {
                     if (this.aiming.active)
                         return Clutter.EVENT_STOP;
@@ -406,7 +414,10 @@ export default class CosmoExtension extends Extension {
 
         this._motionId = this.settings.connect(
             'notify::reduced-motion',
-            () => this._checkNapMotion()
+            () => {
+                this._checkSequenceMotion();
+                this._syncActivityTimer();
+            }
         );
         this._sizeChangedId = this._cosmoSettings.connect(
             'changed::puppy-size',
@@ -426,8 +437,16 @@ export default class CosmoExtension extends Extension {
         };
         for (const key of ['idle-breathing', 'idle-blinking', 'idle-tail-wagging', 'idle-head-tilts'])
             watch(key, () => this._syncIdleAnimations());
+        watch('random-activities', () => {
+            this._checkSequenceMotion();
+            this._syncActivityTimer();
+        });
+        watch('activity-frequency', () => {
+            this._activityTimer.reset();
+            this._syncActivityTimer();
+        });
         for (const key of ['sleep-yawning', 'wake-stretching'])
-            watch(key, () => this._checkNapMotion());
+            watch(key, () => this._checkSequenceMotion());
         for (const key of ['sleep-breathing', 'sleep-letters'])
             watch(key, () => this._syncSleepAnimations());
 
@@ -501,7 +520,7 @@ export default class CosmoExtension extends Extension {
         this.pettingReaction.panda = images.panda;
         this.celebration.panda = images.panda;
         this.sleepingActor.set_gicon(this.sleepingIcon);
-        this._setNapFrames(images);
+        this._setSequenceFrames(images);
         this.drag.setPet(images);
         this.walking.setFrames(images);
         this.pickup.setPoses(images);
@@ -703,7 +722,7 @@ export default class CosmoExtension extends Extension {
         this.sleepEffects.stop();
         this.heartEffects.stop();
         this._stopSleepingBreathing();
-        this._playNap('sleep-yawning', YAWN_MS, () => {
+        this._playSequence('sleep-yawning', YAWN_MS, () => {
             this.sleepingActor.set_scale(1, 1);
             this.sleepingActor.show();
             this._syncAppearance();
@@ -716,7 +735,7 @@ export default class CosmoExtension extends Extension {
         this.wakeInProgress = true;
         this.sleepEffects.stop();
         this._stopSleepingBreathing();
-        this._playNap('wake-stretching', STRETCH_MS[this._petType], () => {
+        this._playSequence('wake-stretching', STRETCH_MS[this._petType], () => {
             this.wakeInProgress = false;
             this._syncAppearance();
             this._enterIdle();
@@ -729,11 +748,11 @@ export default class CosmoExtension extends Extension {
         });
     }
 
-    _setNapFrames(images) {
+    _setSequenceFrames(images) {
         // Keep the current pet's textures ready. Swapping an icon file during
         // playback can leave stale frames visible while the new file loads.
         const load = (key, files) => {
-            const frames = this._napFrames[key] ??= [];
+            const frames = this._sequenceFrames[key] ??= [];
             files.forEach((file, i) => {
                 const gicon = new Gio.FileIcon({file});
                 if (frames[i]) {
@@ -750,33 +769,59 @@ export default class CosmoExtension extends Extension {
         };
         load('sleep-yawning', images.yawn);
         load('wake-stretching', images.stretch);
+        load('random-activities', images.activity);
     }
 
-    _napMotionEnabled(key) {
+    _sequenceMotionEnabled(key) {
         return this._cosmoSettings.get_boolean(key) &&
             !(St.ReducedMotion && this.settings.reduced_motion === St.ReducedMotion.REDUCE);
     }
 
-    _checkNapMotion() {
-        if (this._napKey && !this._napMotionEnabled(this._napKey))
-            this._completeNap();
+    _checkSequenceMotion() {
+        if (this._sequenceKey && !this._sequenceMotionEnabled(this._sequenceKey))
+            this._completeSequence();
     }
 
-    _playNap(key, holds, done) {
+    _syncActivityTimer() {
+        if (!this._sequenceMotionEnabled('random-activities')) {
+            this._activityTimer.reset();
+            return;
+        }
+        // A pending walk means Cosmo is free to sit. The two timers pause
+        // together when an interaction or a state change takes over.
+        if (!this.idleTimerId || !this._idleAnimationsActive || this.transitionTimeline)
+            return;
+
+        const frequency = this._cosmoSettings.get_uint('activity-frequency');
+        this._activityTimer.resume(frequency, () => {
+            this._stopIdleTimer();
+            this._stopIdleAnimations();
+            const steps = ACTIVITIES[this._petType];
+            const holds = steps.map(([, ms]) => ms);
+            const order = steps.map(([number]) => number - 1);
+            this._playSequence('random-activities', holds, () => {
+                this._syncAppearance();
+                this._enterIdle();
+            }, order);
+        });
+    }
+
+    _playSequence(key, holds, done, order = null) {
         this._stopTransition();
         this.walking.actor.hide();
         this.pet.hide();
         this.sleepingActor.hide();
-        if (!this._napMotionEnabled(key)) {
+        if (!this._sequenceMotionEnabled(key)) {
             done();
             return;
         }
 
-        const frames = this._napFrames[key];
-        this._napKey = key;
-        this._napDone = done;
-        this._napPose = frames[0];
-        this._napPose.opacity = 255;
+        const poses = this._sequenceFrames[key];
+        const frames = order ? order.map(i => poses[i]) : poses;
+        this._sequenceKey = key;
+        this._sequenceDone = done;
+        this._sequencePose = frames[0];
+        this._sequencePose.opacity = 255;
         let index = 0;
         let next = holds[0];
         const clock = new Clutter.Timeline({
@@ -791,16 +836,16 @@ export default class CosmoExtension extends Extension {
             // Skip overdue frames after a delayed redraw.
             while (elapsed >= next && index < frames.length - 1)
                 next += holds[++index];
-            this._napPose.opacity = 0;
-            this._napPose = frames[index];
-            this._napPose.opacity = 255;
+            this._sequencePose.opacity = 0;
+            this._sequencePose = frames[index];
+            this._sequencePose.opacity = 255;
         });
-        this.transitionCompletedId = clock.connect('completed', () => this._completeNap());
+        this.transitionCompletedId = clock.connect('completed', () => this._completeSequence());
         clock.start();
     }
 
-    _completeNap() {
-        const done = this._napDone;
+    _completeSequence() {
+        const done = this._sequenceDone;
         this._stopTransition();
         done();
     }
@@ -812,10 +857,10 @@ export default class CosmoExtension extends Extension {
         this.transitionTimeline.disconnect(this.transitionCompletedId);
         this.transitionTimeline.stop();
         this.transitionTimeline = null;
-        this._napPose.opacity = 0;
-        this._napPose = null;
-        this._napKey = null;
-        this._napDone = null;
+        this._sequencePose.opacity = 0;
+        this._sequencePose = null;
+        this._sequenceKey = null;
+        this._sequenceDone = null;
     }
 
     _syncSleepAnimations() {
@@ -1081,6 +1126,7 @@ export default class CosmoExtension extends Extension {
     _scheduleNextWalk() {
         this._stopIdleTimer();
         if (this.drag.active || this.behaviorManager.currentState !== PetState.IDLE ||
+            this.pettingActive || this.transitionTimeline || this.screenShield?.locked ||
             !this.settings.enable_animations || this.ballInUse ||
             this._isPickupActive() || this._isDroppingActive() ||
             this._isCelebratingActive() || this.aiming.active)
@@ -1108,9 +1154,11 @@ export default class CosmoExtension extends Extension {
                 return GLib.SOURCE_REMOVE;
             }
         );
+        this._syncActivityTimer();
     }
 
     _stopIdleTimer() {
+        this._activityTimer?.pause();
         if (!this.idleTimerId)
             return;
 
@@ -1950,7 +1998,7 @@ export default class CosmoExtension extends Extension {
             this.pickup = null;
         }
         this._stopTransition();
-        this._napFrames = null;
+        this._sequenceFrames = null;
         if (this.sleepEffects) {
             this.sleepEffects.destroy();
             this.sleepEffects = null;

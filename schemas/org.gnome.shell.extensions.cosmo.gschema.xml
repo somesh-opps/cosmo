@@ -36,6 +36,17 @@
       <summary>Walking frequency</summary>
       <description>Rest for 30–60, 8–20 or 4–8 seconds between autonomous walks.</description>
     </key>
+    <key name="random-activities" type="b">
+      <default>true</default>
+      <summary>Random activities while sitting</summary>
+      <description>Let the dog scratch, the cat groom and the panda eat bamboo.</description>
+    </key>
+    <key name="activity-frequency" type="u">
+      <range min="0" max="2"/>
+      <default>1</default>
+      <summary>Activity frequency</summary>
+      <description>Count 3–5 minutes, 1–3 minutes or 20–45 seconds of sitting between activities.</description>
+    </key>
     <key name="nap-frequency" type="u">
       <range min="0" max="2"/>
       <default>1</default>

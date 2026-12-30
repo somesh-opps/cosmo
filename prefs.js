@@ -1,5 +1,6 @@
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GObject from 'gi://GObject';
 import Gtk from 'gi://Gtk';
 import {ExtensionPreferences, gettext as _} from 'resource:///org/gnome/Shell/Extensions/js/extensions/prefs.js';
 
@@ -69,6 +70,24 @@ export default class CosmoPreferences extends ExtensionPreferences {
         }));
         walks.add(frequency);
 
+        const activities = new Adw.PreferencesGroup({
+            title: _('While sitting'),
+            description: _('The dog scratches his ear, the cat washes his face and the panda eats bamboo.'),
+        });
+        page.add(activities);
+        const randomActivities = new Adw.SwitchRow({title: _('Random activities')});
+        activities.add(randomActivities);
+        const activityFrequency = new Adw.ComboRow({
+            title: _('Activity frequency'),
+            subtitle: _('Time spent sitting between activities'),
+            model: Gtk.StringList.new([
+                _('Occasional (3–5 min)'),
+                _('Normal (1–3 min)'),
+                _('Frequent (20–45 s)'),
+            ]),
+        });
+        activities.add(activityFrequency);
+
         const naps = new Adw.PreferencesGroup({
             title: _('Naps'),
             description: _('Cosmo finishes his walk or game before settling down.'),
@@ -127,6 +146,12 @@ export default class CosmoPreferences extends ExtensionPreferences {
         window._cosmoSettings.bind('walking-pace', pace, 'selected', Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('walking-frequency', frequency, 'selected',
             Gio.SettingsBindFlags.DEFAULT);
+        window._cosmoSettings.bind('random-activities', randomActivities, 'active',
+            Gio.SettingsBindFlags.DEFAULT);
+        window._cosmoSettings.bind('activity-frequency', activityFrequency, 'selected',
+            Gio.SettingsBindFlags.DEFAULT);
+        randomActivities.bind_property('active', activityFrequency, 'sensitive',
+            GObject.BindingFlags.SYNC_CREATE);
         window._cosmoSettings.bind('nap-frequency', napFrequency, 'selected',
             Gio.SettingsBindFlags.DEFAULT);
         window._cosmoSettings.bind('nap-length', napLength, 'selected',
