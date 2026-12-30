@@ -161,6 +161,10 @@ export default class CosmoPreferences extends ExtensionPreferences {
             ['idle-tail-wagging', _('Tail wagging')],
             ['idle-head-tilts', _('Head tilts')],
         ], _('Cosmo stays still when animations are disabled in GNOME.'));
+        addGroup(_('Naps'), [
+            ['sleep-yawning', _('Yawn before sleeping')],
+            ['wake-stretching', _('Stretch after waking')],
+        ]);
         addGroup(_('While sleeping'), [
             ['sleep-breathing', _('Breathing')],
             ['sleep-letters', _('Floating Zzz')],

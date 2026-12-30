@@ -64,6 +64,14 @@
       <default>true</default>
       <summary>Head tilts while sitting</summary>
     </key>
+    <key name="sleep-yawning" type="b">
+      <default>true</default>
+      <summary>Yawn before sleeping</summary>
+    </key>
+    <key name="wake-stretching" type="b">
+      <default>true</default>
+      <summary>Stretch after waking</summary>
+    </key>
     <key name="sleep-breathing" type="b">
       <default>true</default>
       <summary>Breathing while sleeping</summary>

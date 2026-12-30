@@ -85,10 +85,11 @@ For a quieter desktop, try **Small** and **Occasional** walks. For a more active
 ### Animations
 
 - **While sitting** — Switch breathing, blinking, tail movement (dog and cat) or paw pats (panda), and head tilts on or off individually.
+- **Naps** — Toggle **Yawn before sleeping** and **Stretch after waking** independently. The dog stretches his front paws, the cat arches his back and the panda reaches up with both paws. Waking Cosmo with a click plays the same stretch as waking naturally.
 - **While sleeping** — Choose whether Cosmo breathes gently and shows floating Zzz.
 - **Petting and play** — Show or hide floating hearts.
 
-All seven switches start on. If you disable animations in GNOME, Cosmo stays still until you enable them again.
+All nine switches start on. Reduced motion skips yawns and stretches. Nap length counts only the time asleep. If you disable animations in GNOME, Cosmo stays still until you enable them again.
 
 To bring back the dog, clear the saved drop position and restore all preferences, open **General → Reset to Defaults…** and confirm with **Reset**. Choose **Cancel** to keep your choices.
 

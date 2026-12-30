@@ -13,7 +13,7 @@ import {PetHome} from './src/home.js';
 import {PetDrag} from './src/drag.js';
 import {DroppingAnimation} from './src/dropping.js';
 import {HeartEffects} from './src/hearts.js';
-import {pandaGrip, catGrip} from './src/panda.js';
+import {attachFrame, pandaGrip, catGrip} from './src/panda.js';
 import {PettingReaction} from './src/petting.js';
 import {
     PickupAnimation,
@@ -46,7 +46,14 @@ const WALK_INTERVALS = [
     [8000, 20000],
     [4000, 8000],
 ];
-const SLEEP_POSE_SCALE_Y = 0.75;
+// Time in each complete pose, in milliseconds. Hold the peak of the yawn
+// and the deepest stretch. The cat pauses on its arch, the panda on its reach.
+const YAWN_MS = [210, 170, 425, 170, 225, 150, 190];
+const STRETCH_MS = [
+    [210, 170, 150, 140, 330, 290, 145, 155], // dog
+    [225, 175, 160, 155, 170, 430, 185, 185], // panda
+    [200, 165, 130, 145, 310, 350, 160, 155], // cat
+];
 const BREATH_PERIOD_MS = 3000;
 const BREATH_STEP_MS = 50;
 
@@ -92,6 +99,9 @@ export default class CosmoExtension extends Extension {
             house: check('assets/common/house.png'),
             houseFront: check('assets/common/house-front.png'),
             drag: ['lift', 'tuck', 'land'].map(pose => check(folder + 'drag/' + pose + '.png')),
+            yawn: YAWN_MS.map((_, i) => check(folder + `yawning/yawn-0${i + 1}.png`)),
+            stretch: STRETCH_MS[petType].map((_, i) =>
+                check(folder + `stretching/stretch-0${i + 1}.png`)),
             walk: [],
             pickup: [],
         };
@@ -161,8 +171,10 @@ export default class CosmoExtension extends Extension {
         this.screenShield = null;
         this.screenShieldId = 0;
         this.transitionTimeline = null;
-        this.transitionFrameId = 0;
-        this.transitionCompletedId = 0;
+        this._napFrames = {};
+        this._napPose = null;
+        this._napKey = null;
+        this._motionId = 0;
 
         this.behaviorManager = new BehaviorManager((newState, previousState) => {
             this._onStateChanged(newState, previousState);
@@ -232,6 +244,7 @@ export default class CosmoExtension extends Extension {
         this.container.add_child(this.pet);
         this.container.add_child(this.walking.actor);
         this.container.add_child(this.sleepingActor);
+        this._setNapFrames(images);
         this.sleepEffects = new SleepEffects(this.container);
         this.heartEffects = new HeartEffects(Main.layoutManager);
         this.heartEffects.setPanda(this._isPanda);
@@ -391,6 +404,10 @@ export default class CosmoExtension extends Extension {
             () => this._syncActivity()
         );
 
+        this._motionId = this.settings.connect(
+            'notify::reduced-motion',
+            () => this._checkNapMotion()
+        );
         this._sizeChangedId = this._cosmoSettings.connect(
             'changed::puppy-size',
             () => this._syncAppearance()
@@ -409,6 +426,8 @@ export default class CosmoExtension extends Extension {
         };
         for (const key of ['idle-breathing', 'idle-blinking', 'idle-tail-wagging', 'idle-head-tilts'])
             watch(key, () => this._syncIdleAnimations());
+        for (const key of ['sleep-yawning', 'wake-stretching'])
+            watch(key, () => this._checkNapMotion());
         for (const key of ['sleep-breathing', 'sleep-letters'])
             watch(key, () => this._syncSleepAnimations());
 
@@ -482,6 +501,7 @@ export default class CosmoExtension extends Extension {
         this.pettingReaction.panda = images.panda;
         this.celebration.panda = images.panda;
         this.sleepingActor.set_gicon(this.sleepingIcon);
+        this._setNapFrames(images);
         this.drag.setPet(images);
         this.walking.setFrames(images);
         this.pickup.setPoses(images);
@@ -492,7 +512,8 @@ export default class CosmoExtension extends Extension {
     _syncAppearance() {
         // Keep the current trip's destination, grip and physics in one scale.
         const state = this.behaviorManager.currentState;
-        if (this.drag.active || this.ballInUse || this.aiming.active || this.home.active ||
+        if (this.transitionTimeline || this.drag.active || this.ballInUse ||
+            this.aiming.active || this.home.active ||
             ![PetState.IDLE, PetState.SLEEPING, PetState.HOME].includes(state))
             return;
 
@@ -682,38 +703,11 @@ export default class CosmoExtension extends Extension {
         this.sleepEffects.stop();
         this.heartEffects.stop();
         this._stopSleepingBreathing();
-        this.pet.set_pivot_point(0.5, 1.0);
-        this.pet.set_scale(1, 1);
-        this.pet.show();
-        this.sleepingActor.hide();
-        this.sleepingActor.set_scale(1, 1);
-        this.walking.actor.hide();
-        this.head.set_gicon(this.blinkIcon);
-        this.head.set_position(0, 0);
-        this._startTransition(this.head, 600, progress => {
-            const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
-            this.head.rotation_angle_z = easedProgress * 5;
-            this.head.set_position(0, easedProgress * 4);
-        }, () => this._startSleepPoseTransition());
-    }
-
-    _startSleepPoseTransition() {
-        if (this.behaviorManager.currentState !== PetState.SLEEPING ||
-            !this.settings.enable_animations)
-            return;
-
-        this._startTransition(this.container, 400, progress => {
-            const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
-            this.pet.set_scale(
-                1,
-                1 - (1 - SLEEP_POSE_SCALE_Y) * easedProgress
-            );
-        }, () => {
-            this.pet.set_scale(1, SLEEP_POSE_SCALE_Y);
-            this.pet.hide();
+        this._playNap('sleep-yawning', YAWN_MS, () => {
+            this.sleepingActor.set_scale(1, 1);
             this.sleepingActor.show();
-            this._syncSleepAnimations();
             this._syncAppearance();
+            this._syncSleepAnimations();
             this.sleepScheduler.startSleeping();
         });
     }
@@ -722,40 +716,12 @@ export default class CosmoExtension extends Extension {
         this.wakeInProgress = true;
         this.sleepEffects.stop();
         this._stopSleepingBreathing();
-        this.head.set_gicon(this.blinkIcon);
-        this.sleepingActor.hide();
-        this.walking.actor.hide();
-        this.head.set_position(0, 4);
-        this.head.rotation_angle_z = 5;
-        this.pet.set_pivot_point(0.5, 1.0);
-        this.pet.set_scale(1, SLEEP_POSE_SCALE_Y);
-        this.pet.show();
-
-        this._startTransition(this.container, 400, progress => {
-            const easedProgress = (1 - Math.cos(progress * Math.PI)) / 2;
-            this.head.set_position(0, 4 * (1 - easedProgress));
-            this.head.rotation_angle_z = 5 * (1 - easedProgress);
-            this.pet.set_scale(
-                1,
-                SLEEP_POSE_SCALE_Y + (1 - SLEEP_POSE_SCALE_Y) * easedProgress
-            );
-        }, () => {
-            this.sleepingActor.hide();
-            this.pet.show();
-            this.pet.set_scale(1, 1);
-            this._finishWaking();
-        });
-    }
-
-    _finishWaking() {
-        this._startTransition(this.head, 300, null, () => {
-            this.head.set_gicon(this.openEyesIcon);
-            this._enterIdle();
-            if (this.settings.enable_animations)
-                this.sleepScheduler.start();
+        this._playNap('wake-stretching', STRETCH_MS[this._petType], () => {
             this.wakeInProgress = false;
             this._syncAppearance();
-            if (this.wakeReactionPending && this.settings.enable_animations) {
+            this._enterIdle();
+            this.sleepScheduler.start();
+            if (this.wakeReactionPending) {
                 this.wakeReactionPending = false;
                 this._spawnClickHearts();
                 this._startPettingReaction();
@@ -763,44 +729,93 @@ export default class CosmoExtension extends Extension {
         });
     }
 
-    _startTransition(actor, duration, onFrame, onCompleted) {
-        if (this.transitionTimeline)
-            this._stopTransition();
-        this.transitionTimeline = new Clutter.Timeline({
-            actor,
-            duration,
-            repeat_count: 0,
-        });
+    _setNapFrames(images) {
+        // Keep the current pet's textures ready. Swapping an icon file during
+        // playback can leave stale frames visible while the new file loads.
+        const load = (key, files) => {
+            const frames = this._napFrames[key] ??= [];
+            files.forEach((file, i) => {
+                const gicon = new Gio.FileIcon({file});
+                if (frames[i]) {
+                    frames[i].set_gicon(gicon);
+                    return;
+                }
+                const icon = new St.Icon({
+                    gicon, icon_size: SIZE, width: SIZE, height: SIZE,
+                    reactive: false, opacity: 0,
+                });
+                attachFrame(this.container, icon);
+                frames.push(icon);
+            });
+        };
+        load('sleep-yawning', images.yawn);
+        load('wake-stretching', images.stretch);
+    }
 
-        if (onFrame) {
-            this.transitionFrameId = this.transitionTimeline.connect(
-                'new-frame',
-                timeline => onFrame(timeline.get_progress())
-            );
+    _napMotionEnabled(key) {
+        return this._cosmoSettings.get_boolean(key) &&
+            !(St.ReducedMotion && this.settings.reduced_motion === St.ReducedMotion.REDUCE);
+    }
+
+    _checkNapMotion() {
+        if (this._napKey && !this._napMotionEnabled(this._napKey))
+            this._completeNap();
+    }
+
+    _playNap(key, holds, done) {
+        this._stopTransition();
+        this.walking.actor.hide();
+        this.pet.hide();
+        this.sleepingActor.hide();
+        if (!this._napMotionEnabled(key)) {
+            done();
+            return;
         }
-        this.transitionCompletedId = this.transitionTimeline.connect(
-            'completed',
-            () => {
-                this._stopTransition();
-                onCompleted();
-            }
-        );
-        this.transitionTimeline.start();
+
+        const frames = this._napFrames[key];
+        this._napKey = key;
+        this._napDone = done;
+        this._napPose = frames[0];
+        this._napPose.opacity = 255;
+        let index = 0;
+        let next = holds[0];
+        const clock = new Clutter.Timeline({
+            actor: this.container,
+            duration: holds.reduce((total, ms) => total + ms, 0),
+        });
+        this.transitionTimeline = clock;
+        this.transitionFrameId = clock.connect('new-frame', () => {
+            const elapsed = clock.get_elapsed_time();
+            if (elapsed < next || index === frames.length - 1)
+                return;
+            // Skip overdue frames after a delayed redraw.
+            while (elapsed >= next && index < frames.length - 1)
+                next += holds[++index];
+            this._napPose.opacity = 0;
+            this._napPose = frames[index];
+            this._napPose.opacity = 255;
+        });
+        this.transitionCompletedId = clock.connect('completed', () => this._completeNap());
+        clock.start();
+    }
+
+    _completeNap() {
+        const done = this._napDone;
+        this._stopTransition();
+        done();
     }
 
     _stopTransition() {
         if (!this.transitionTimeline)
             return;
-
-        if (this.transitionFrameId)
-            this.transitionTimeline.disconnect(this.transitionFrameId);
-        if (this.transitionCompletedId)
-            this.transitionTimeline.disconnect(this.transitionCompletedId);
-
+        this.transitionTimeline.disconnect(this.transitionFrameId);
+        this.transitionTimeline.disconnect(this.transitionCompletedId);
         this.transitionTimeline.stop();
         this.transitionTimeline = null;
-        this.transitionFrameId = 0;
-        this.transitionCompletedId = 0;
+        this._napPose.opacity = 0;
+        this._napPose = null;
+        this._napKey = null;
+        this._napDone = null;
     }
 
     _syncSleepAnimations() {
@@ -1882,6 +1897,9 @@ export default class CosmoExtension extends Extension {
         this.drag = null;
         const layout = Main.layoutManager;
 
+        if (this._motionId)
+            this.settings.disconnect(this._motionId);
+        this._motionId = 0;
         if (this.settingsId)
             this.settings.disconnect(this.settingsId);
         this.settingsId = 0;
@@ -1932,6 +1950,7 @@ export default class CosmoExtension extends Extension {
             this.pickup = null;
         }
         this._stopTransition();
+        this._napFrames = null;
         if (this.sleepEffects) {
             this.sleepEffects.destroy();
             this.sleepEffects = null;
